@@ -4,100 +4,109 @@
 <meta name="claude:search" content="Emulador de VITXLIE, un firmware de sintetizador oscuro para el M-VAVE FM-1, sobre el panel completo del equipo. Catorce máquinas y ocho percusiones para techno, trance, psytrance, drum and bass, EBM y post-punk, doce pistas, escalas y acordes, ocho proyectos, secuenciador de hasta 128 pasos con variaciones al azar, LFO, arpegiador, efectos e intro animada. Fondo negro y un color por máquina.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <style>
-:root{color-scheme:dark;--c:#a8a7ad;--m:#ff5010;--ink:#eeeaf4;--dim:#a49fb0;--line:#2c2636;--panel-lit:var(--m);--panel-lit-ink:#000;--panel-lit-white:var(--m);--panel-lit-black:var(--m)}
+:root{color-scheme:dark;--m:#ff5010;--ink:#f1f0f4;--dim:#a3a1aa;--line:#2b2a31;--panel-lit:var(--m);--panel-lit-ink:#000;--panel-lit-white:var(--m);--panel-lit-black:var(--m)}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:#000;color:var(--ink);font:500 17px/1.5 "Barlow Semi Condensed","Arial Narrow",sans-serif;overflow-x:clip}
-main{max-width:1000px;margin:auto;padding:16px 16px 48px}
-button{font:inherit;font-weight:600;color:#000;background:var(--c);border:0;min-height:44px;padding:0 18px;cursor:pointer}
+body{margin:0;background:#000;color:var(--ink);font:500 16px/1.4 "Barlow Semi Condensed","Arial Narrow",sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:16px 20px 28px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
 :focus-visible{outline:2px solid #fff;outline-offset:2px}
-h1,h2{line-height:1.05;margin:0;font-weight:700}canvas{image-rendering:pixelated;display:block;background:#000}
+h1,h2,p,dl,dd{margin:0}canvas{image-rendering:pixelated;display:block;background:#000}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style></head><body><main>
-<style>
+#top{display:grid;grid-template-columns:minmax(0,1.5625fr) minmax(0,1fr);gap:14px 20px}
 #dev{position:relative;user-select:none;-webkit-user-select:none}
 #panel{display:block;width:100%;height:auto;pointer-events:none}
 #lcd{position:absolute;left:31.8%;top:9.6875%;width:20%;height:31.25%}
 .hit{position:absolute;cursor:pointer;touch-action:none;border-radius:8px}.hit.kn{cursor:ns-resize}
 .held .btnface{stroke:#fff;stroke-width:3}.held .keyface{opacity:.65}
-</style>
+#big{width:100%;aspect-ratio:1;outline:1px solid var(--line)}
+#win{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:4px 28px;grid-template-rows:auto 1fr;align-content:start}
+#win h1{font-size:30px;line-height:1;font-weight:700}
+#who{color:var(--m);font-weight:700}#who span{color:var(--dim);font-weight:500;margin-left:6px}
+#what{grid-row:1/3;grid-column:2;min-height:6.9em}#what p+p{color:var(--dim);margin-top:4px}
+#knobs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 10px;padding-left:2%}
+#knobs dt{font-weight:700;color:var(--m)}#knobs dd{font-size:15px;line-height:1.28;min-height:6.4em}
+#acts{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));margin:12px 0 0;border:1px solid var(--line)}
+#acts button{padding:9px 12px 10px;min-height:58px;font-weight:700;line-height:1.15;border-left:1px solid var(--line)}
+#acts button:first-child{border-left:0;background:var(--ink);color:#000}#acts small{display:block;font-size:14px;font-weight:500;color:var(--dim);margin-top:2px}#acts button:first-child small{color:#3c3a42}
+#acts button:not(:first-child):hover{background:#1b1a20}
+#tabs{display:flex;flex-wrap:wrap;gap:0 26px;margin-top:22px;border-bottom:1px solid var(--line)}
+#tabs button{flex:none;font-size:19px;font-weight:600;color:var(--dim);min-height:44px;border-bottom:3px solid transparent;margin-bottom:-1px}
+#tabs button:hover{color:var(--ink)}#tabs button[aria-selected=true]{color:var(--ink);border-color:var(--m)}
+.pane{padding-top:16px;min-height:236px}.pane[hidden]{display:none}
+.pane dl{columns:3;column-gap:36px}.pane dl>div{break-inside:avoid;display:grid;grid-template-columns:94px minmax(0,1fr);gap:12px;padding-bottom:9px}
+.pane dt{font-weight:700}.pane dd{color:#cfcdd6}
+.pane .fam{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 36px}.fam h2{font-size:19px;font-weight:700;margin-bottom:8px}.pane .fam dl{columns:1}.pane .fam dl>div{padding-bottom:4px}
+#foot{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;color:var(--dim);margin-top:14px}#foot button{text-decoration:underline;text-underline-offset:4px;min-height:32px}#foot button:hover{color:var(--ink)}
+@media(max-width:1000px){#acts{grid-template-columns:repeat(4,minmax(0,1fr))}#acts button:nth-child(4n+1){border-left:0}#acts button:nth-child(n+5){border-top:1px solid var(--line)}.pane dl{columns:2}#win{grid-template-columns:minmax(0,1fr)}#what{grid-row:auto;grid-column:1}#knobs{gap:0 8px}#knobs dd{font-size:14px;min-height:8.4em}}
+@media(max-width:700px){main{padding:10px 12px 24px}#top{grid-template-columns:minmax(0,1fr)}#big{width:min(100%,340px);margin:auto}#win{order:3}#knobs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;padding:0}#knobs dd{min-height:2.6em}#acts{grid-template-columns:repeat(2,minmax(0,1fr))}#acts button:nth-child(odd){border-left:0}#acts button:nth-child(n+3){border-top:1px solid var(--line)}
+#tabs{flex-wrap:nowrap;overflow-x:auto;gap:0 20px}#tabs button{white-space:nowrap}.pane dl{columns:1}.pane .fam{grid-template-columns:minmax(0,1fr)}}
+</style></head><body><main>
+<div id="top">
 <section id="dev" aria-label="Panel del FM-1 con VITXLIE"><svg id="panel" viewBox="0 0 1000 640" aria-hidden="true"></svg><canvas id="lcd" width="240" height="240" aria-label="Pantalla"></canvas><div id="hits"></div></section>
-<style>
-#row{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:20px 32px;margin-top:20px;align-items:start}
-#big{width:100%;aspect-ratio:1;border:1px solid var(--line)}
-#row h1{font-size:34px;margin-bottom:10px}#row p{margin:0 0 12px;max-width:58ch}#row b{color:var(--c)}#acts{display:flex;gap:10px;flex-wrap:wrap}
-#acts button+button{background:none;color:var(--ink);box-shadow:inset 0 0 0 2px var(--c)}
-@media(max-width:640px){#row{grid-template-columns:minmax(0,1fr)}}
-</style>
-<section id="row"><canvas id="big" width="240" height="240" aria-hidden="true"></canvas><div>
-<h1>Dale a PLAY y gira</h1>
-<p id="tip">Las perillas se arrastran hacia arriba o hacia abajo, o con la rueda. <b>ALGORITHM</b> cambia de máquina, <b>PRESETS</b> cambia de sonido, <b>SELECT</b> mueve el tempo y <b>KNOB 1 a 4</b> mueven los parámetros de abajo.</p>
-<p>Cada vez que abres VITXLIE suena una canción nueva. Deja oprimido <b>GLO</b> para que salga otra, con otras máquinas y sonidos. Arranca con cuatro o cinco máquinas sonando; las demás ya tienen su secuencia, pero apagadas: enciéndelas en <b>EDIT</b> o en la vista redonda de <b>SEQ</b>. Con <b>GLO</b> oprimido, toca <b>SEQ</b> para cambiar el ritmo de todas las máquinas sin tocar los sonidos, <b>ARP</b> para darles más groove, <b>SEL</b> para deshacer, o <b>REC</b> para dejar todo en blanco. Si una te gusta, guárdala en <b>SAVE</b>.</p>
-<p>Hay doce pistas: cuatro de synth, cuatro de percusión y cuatro complementarias, que aceptan cualquier máquina. En el mixer y en SEQ, al pasar de la octava aparece la segunda página, con las 9 a 12. Para pasar de una a otra, entra a <b>SEQ</b> y gira <b>ALGORITHM</b>, o abre el mixer con <b>EDIT</b>. <b>HOME</b> muestra la máquina que estás usando, y con cada toque abre cuatro parámetros más.</p>
-<p><b>SEL</b> abre las escalas y acordes, sobre un piano: el color marca la raíz, lo claro está en la escala y el punto negro es parte del acorde. <b>EDIT</b> abre el <b>mixer</b>. <b>SAVE</b> abre tus proyectos: oprímelo otra vez para guardar.</p>
-<p><b>SEQ</b> entra y sale de la secuencia. Si lo dejas oprimido adentro, van saliendo variaciones: suéltalo cuando te guste una. Con <b>SEL</b> oprimido regresa la original. Para alargar la secuencia de esa máquina, gira <b>KNOB 3</b> (LENGTH), de 3 a 128 pasos, igual que en el arpegio.</p>
-<p><b>ARP</b>: elige un MODE, mantén varias teclas y sube LENGTH. Oprímelo otra vez para su segunda ventana, donde HOLD lo deja sonando solo.</p>
-<p>Para grabar, entra a SEQ, oprime <b>REC</b> y toca.</p>
-<div id="acts"><button id="play">PLAY / STOP</button><button id="new" class="alt">Canción nueva</button><button id="beat" class="alt">Ritmo nuevo</button><button id="grv" class="alt">Más groove</button><button id="und" class="alt">Deshacer</button><button id="blank" class="alt">Todo en blanco</button><button id="intro">Ver la intro</button><button id="bat">Batería: 90 %</button></div></div></section>
-<style>
-#doc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 40px;margin-top:44px;border-top:4px solid var(--c);padding-top:28px}
-#doc h2{font-size:30px;margin-bottom:12px}
-dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16px;margin:0}dt{font-weight:700;color:var(--c)}dd{margin:0}
-@media(max-width:640px){#doc{grid-template-columns:minmax(0,1fr)}}
-</style>
-<section id="doc">
-<div><h2>Botones</h2><dl>
-<dt>HOME</dt><dd>El sonido: TONE, SHAPE, MOVE, DIRT. Segundo toque: PUNCH (golpe), DRIVE (saturación), DECAY (nota más corta o más larga), CRUSH (sonido roto, digital). Tercer toque: RESO, SUB, GLIDE, NOISE (en percusión, LOFI, BODY y NOISE). Cuarto toque: TUNE (afinación), LOWCUT (quita graves), DRIFT (desafina un poco cada nota), WIDTH (ancho estéreo)</dd>
-<dt>SEL</dt><dd>ROOT, SCALE, CHORD y SNAP (la secuencia también sigue la escala). CHORD funciona en HYPER, COLD y METAL.</dd>
-<dt>EDIT</dt><dd>El mixer, pistas 1 a 8. Segundo toque: 9 a 12. Tercero, sale</dd>
-<dt>ENV</dt><dd>ATTACK, DECAY, SUSTAIN, RELEASE. Segundo toque, el filtro: FREQ, RESO, TYPE (LP suave, LP4 más fuerte, BP y HP) y ENV (cuánto lo mueve la envolvente: a la derecha lo abre, a la izquierda lo cierra)</dd>
-<dt>LFO</dt><dd>RATE, DEPTH, WAVE, TARGET, 19 destinos: TONE, SHAPE, PITCH, LEVEL, MOVE, DIRT, RESO, SUB, NOISE, PUNCH, DRIVE, DECAY, CRUSH, LOWCUT, WIDTH, PAN, DELAY, REVERB y FREQ, la del filtro (en percusión, LOFI y BODY en vez de RESO y SUB). Si DEPTH está en cero, no se oye</dd>
-<dt>FX</dt><dd>ECHO (cuántas veces repite), DELAY (cuánto suena), REVERB, PUMP (baja con el bombo)</dd>
-<dt>ARP</dt><dd>MODE, RATE, LENGTH, GATE. Segundo toque: OCTAVE, HOLD, SWING, ACCENT</dd>
-<dt>GLO</dt><dd>TEMPO, SWING, HUMAN (toque menos exacto), PITCH (sube o baja toda la canción por semitonos). Segundo toque: FILTER (a la izquierda oscurece, a la derecha adelgaza), GLUE (compresor de toda la mezcla), DELAY (tiempo del delay), REVERB (largo de la reverb). Tercer toque: CLICK (metrónomo), CHANNEL, GLOW (brillo de las gráficas), START (al prender: RND canción nueva, NEW en blanco, LAST tu último proyecto). Oprimido hasta que se llene la barra: canción nueva. Oprimido y SEQ: ritmo nuevo en todas las máquinas, con los mismos sonidos. Y ARP: más groove. Y SEL: deshace. Y REC: borra todas las secuencias</dd>
-<dt>SAVE</dt><dd>Tus ocho proyectos. Aquí quedan en este navegador</dd></dl></div>
-<div><h2>Ventana SEQ</h2><dl>
-<dt>SEQ</dt><dd>Otro toque muestra la vista redonda: cada máquina es una figura, con una punta por cada golpe, y la manecilla recorre el compás. Ahí KNOB 1 elige la máquina (TRACK) y KNOB 2 la enciende o la apaga (ACTIVE); SEL pasa a las perillas del paso. Un toque más sale. Oprimido, crea secuencias al azar</dd>
-<dt>REC</dt><dd>Un toque graba. Oprimido, borra toda la secuencia de esa pista. Para borrar todas, GLO oprimido y REC</dd>
-<dt>SEL</dt><dd>Un toque cambia las perillas. Oprimido, vuelve a la original o recupera lo que borraste</dd>
-<dt>ALGORITHM</dt><dd>Cambia de pista</dd>
-<dt>Teclas blancas</dt><dd>16 pasos a la vez. Toca para prender o apagar</dd>
-<dt>OCT- y OCT+</dt><dd>Los 16 pasos anteriores o siguientes</dd>
-<dt>Negras 1 a 8</dt><dd>Silencian cada pista de la página que ves</dd>
-<dt>Negra 9</dt><dd>Deja sola la pista que ves</dd>
-<dt>SELECT</dt><dd>Mueve el cursor de paso</dd>
-<dt>PRESETS</dt><dd>Cambia de patrón: A, B, C o D (D está vacío)</dd>
-<dt>Perillas 1</dt><dd>NOTE, VEL y GATE (cuánto dura la nota) son del paso marcado. LENGTH es el largo de toda la secuencia, de 3 a 128</dd>
-<dt>Perillas 2</dt><dd>SLIDE, CHANCE y ROLL del paso, y ROTATE para correr la secuencia</dd>
-<dt>Perillas 3</dt><dd>TONE y MOVE solo para ese paso, VARY (cuánto cambia al azar) y LEVEL</dd></dl></div>
-<div><h2>En el MIXER (EDIT)</h2><dl>
-<dt>Blancas 1 a 8</dt><dd>Activan o apagan cada pista de la página: ON o OFF debajo del nombre</dd>
-<dt>Blancas 9 a 16</dt><dd>Dejan sonando solo esa pista. Otra vez, vuelven las que estaban</dd>
-<dt>KNOB 1</dt><dd>Elige la pista (también ALGORITHM)</dd>
-<dt>KNOB 2 y 3</dt><dd>Volumen y paneo</dd>
-<dt>KNOB 4</dt><dd>ACTIVE: enciende o apaga la pista elegida</dd></dl></div>
-<div><h2>Ventana de proyectos</h2><dl>
-<dt>KNOB 1</dt><dd>Elige proyecto. También con las teclas blancas 1 a 8</dd>
-<dt>SAVE</dt><dd>Guarda ahí</dd>
-<dt>SEL</dt><dd>Carga ese proyecto. Si está vacío, empieza uno nuevo</dd>
-<dt>REC</dt><dd>Lo borra. Hay que oprimir dos veces</dd>
-<dt>KNOB 2 y 3</dt><dd>Escriben el nombre, letra por letra</dd>
-<dt>KNOB 4</dt><dd>Pone un nombre al azar</dd></dl></div>
-<div><h2>Las 22 máquinas</h2><dl id="mq"></dl></div>
-<div><h2>Modos del arpegio</h2><dl>
-<dt>Orden</dt><dd>UP, DWN, U-D, D-U, CON (de afuera hacia adentro), DIV (al revés), PLY (como las tocaste)</dd>
-<dt>Con ancla</dt><dd>PED repite la más grave entre nota y nota, PIN la más aguda, 2X toca cada una dos veces, SKP salta</dd>
-<dt>Azar</dt><dd>RND siempre distinto, LOK una frase al azar que se repite, WLK camina</dd>
-<dt>Acordes</dt><dd>CHD, todas a la vez (HYPER, COLD y METAL)</dd>
-<dt>Frases</dt><dd>GOA, TRN, ACD, GLP, DRK, EBM, DNB y HYP, con ritmo, silencios y acentos propios</dd></dl></div>
-<div><h2>Por MIDI</h2><dl><dt>CHANNEL</dt><dd>En ALL toca la pista visible. Con un número, doce canales seguidos tocan las doce pistas (del 1 al 5, para que quepan todos)</dd><dt>CC 20 a 31</dt><dd>HOME, ENV y FX, en orden</dd><dt>CC 102 a 113</dt><dd>EDIT, LFO y ARP, en orden</dd><dt>CC 114 a 117</dt><dd>TUNE, PUNCH, LOWCUT, DRIFT</dd><dt>CC 74</dt><dd>FILTER, el de toda la mezcla</dd><dt>CC 85 a 88</dt><dd>FREQ, RESO, TYPE y ENV del filtro</dd><dt>CC 118 y 119</dt><dd>DRIVE y DECAY</dd></dl></div>
-</section></main>
+<canvas id="big" width="240" height="240" aria-hidden="true"></canvas>
+<section id="win"><h1 id="wt">HOME</h1><p id="who"></p><div id="what"><p id="wd"></p><p id="wn"></p></div></section>
+<dl id="knobs"></dl>
+</div>
+<div id="acts"><button id="play">Play / Stop<small>PLAY</small></button><button id="new">Canción nueva<small>GLO 1,3 s</small></button><button id="beat">Ritmo nuevo<small>GLO + SEQ</small></button><button id="grv">Más groove<small>GLO + ARP</small></button><button id="lon">Alargar todas<small>GLO + OCT+</small></button><button id="sho">Acortar todas<small>GLO + OCT−</small></button><button id="und">Deshacer<small>GLO + SEL</small></button><button id="blank">Todo en blanco<small>GLO + REC</small></button></div>
+<div id="tabs" role="tablist"></div>
+<div id="panes"></div>
+<p id="foot"><button id="intro">Ver la intro</button><button id="bat">Batería: 90 %</button><span id="tip">Los proyectos que guardes aquí quedan en este navegador.</span></p>
+</main>
 <script>
 /*PANEL*/
 </script>
 <script>
 {
 const $=i=>document.getElementById(i),B64="/*WASM*/",KEY='vitxlie4';
-{const FM={BASS:'REESE RUMBLE SUB GROWL PSY EBM PUNK',SYNTH:'ACID HYPER STAB HOOVER COLD METAL ZAP',DRUM:'KICK SNARE CLAP HAT OPEN CRASH TOM PERC'},LS=[['REESE','#ff5010','Bajo desafinado con sub. Drum and bass'],['ACID','#78ff1e','Línea con resonancia. Techno, acid'],['PSY','#ff9600','Bajo corto y redondo. Psytrance'],['EBM','#ff1868','Bajo digital, seco y con golpe. EBM'],['PUNK','#ff3cdc','Bajo de cuerda con chorus. Post-punk'],['RUMBLE','#7c68ff','Bajo rodante, redondo y con cuerpo. Drum and bass'],['HYPER','#148cff','Siete sierras por nota. Trance'],['STAB','#00ff70','Un acorde por tecla, delgado. Dub techno, rave'],['HOOVER','#be32ff','Lead que sube girando. Rave, drum and bass'],['COLD','#00e4ff','Coro frío. Darkwave, post-punk, trance'],['METAL','#a8ccff','FM metálico. Techno industrial, EBM'],['ZAP','#ffe800','Láser que cae sobre la nota. Psytrance'],['KICK','#fff6e2','Bombo. PUMP lo sigue'],['SNARE','#00ffd6','Redoblante'],['CLAP','#ff78ff','Palmas'],['HAT','#ccff00','Hi-hat cerrado. Corta al OPEN, como en una batería'],['TOM','#ff7000','Tambor grave. Con SHAPE pasa de madera a metal'],['PERC','#5078ff','Clave, cencerro y golpes metálicos'],['OPEN','#ffc800','Hi-hat abierto'],['CRASH','#78d6ff','Platillo largo, para marcar entradas'],['SUB','#285cff','Bajo puro que cae a su nota, tipo 808'],['GROWL','#ec28ff','Bajo que gruñe y se abre a tiempo. MOVE cambia la velocidad']];$('mq').innerHTML=Object.entries(FM).map(([f,l])=>`<dt style="color:#9e9da3;margin-top:10px">${f}</dt><dd></dd>`+l.split(' ').map(k=>{const [n,c,t]=LS.find(x=>x[0]===k);return `<dt style="color:${c}">${n}</dt><dd>${t}</dd>`}).join('')).join('')}
+/* the manual: what each window is, how to go on from it, and its four knobs, by the name the screen gives them */
+const LFOT='A qué se conecta. Hay 19 destinos, entre ellos TONE, PITCH, PAN, DELAY y FREQ, el del filtro',
+SEQN='<b>OCT+</b> oprimida alarga esta secuencia y <b>OCT−</b> la acorta; con un toque pasas a los otros 16 pasos.',
+WIN={
+0:['HOME','El sonido de la máquina que estás tocando.','<b>HOME</b> otra vez: más parámetros, en cuatro ventanas. <b>ALGORITHM</b> cambia la máquina y <b>PRESETS</b> el sonido.',{TONE:'Brillo: de oscuro a abierto',SHAPE:'Forma de la onda, distinta en cada máquina',MOVE:'Movimiento interno del sonido',DIRT:'Suciedad y distorsión'}],
+13:['HOME 2','Golpe y saturación.','<b>HOME</b> pasa a la tercera ventana.',{PUNCH:'Más golpe al inicio de cada nota',DRIVE:'Saturación: más cuerpo y presencia',DECAY:'Nota más corta o más larga',CRUSH:'Sonido roto, digital'}],
+1:['HOME 3','El carácter de la máquina.','<b>HOME</b> pasa a la cuarta ventana.',{RESO:'Resonancia: realza un punto del brillo',SUB:'Refuerzo grave, una octava abajo',GLIDE:'La nota se desliza hasta la siguiente',NOISE:'Ruido mezclado con el sonido',LOFI:'Baja la calidad, como un sampler viejo',BODY:'Más cuerpo al golpe'}],
+14:['HOME 4','Afinación y espacio.','<b>HOME</b> vuelve a la primera ventana.',{TUNE:'Afina hasta 24 semitonos arriba o abajo',LOWCUT:'Quita graves',DRIFT:'Desafina un poco cada nota, como un análogo',WIDTH:'Ancho estéreo'}],
+2:['ENV','La envolvente: cómo entra y sale cada nota.','<b>ENV</b> otra vez: el filtro.',{ATTACK:'Cuánto tarda en entrar',DECAY:'Cuánto tarda en bajar',SUSTAIN:'Volumen mientras sostienes la tecla',RELEASE:'Cuánto dura al soltar',HOLD:'Cuánto se sostiene el golpe'}],
+17:['ENV: filtro','El filtro de la pista. La envolvente lo mueve.','<b>ENV</b> otra vez, sale.',{FREQ:'Dónde corta el filtro',RESO:'Realza el punto de corte',TYPE:'LP suave, LP4 más fuerte, BP deja el centro, HP quita graves',ENV:'A la derecha la envolvente lo abre; a la izquierda lo cierra'}],
+3:['LFO','Mueve un parámetro solo, a tempo.','Con DEPTH en cero no se oye.',{RATE:'Velocidad, de 4 compases a 1/32',DEPTH:'Cuánto mueve',WAVE:'Forma: curva, sierra, cuadrada o al azar',TARGET:LFOT}],
+4:['FX','Los efectos de esta pista.','El tiempo del delay y el largo de la reverb son generales: están en <b>GLO</b>.',{ECHO:'Cuántas veces repite',DELAY:'Cuánto delay suena',REVERB:'Cuánta reverb suena',PUMP:'Baja el volumen con cada bombo'}],
+5:['ARP','El arpegiador: mantén varias teclas.','<b>ARP</b> otra vez: octavas, HOLD, swing y acento.',{MODE:'El orden de las notas. Los 23 modos están en la pestaña Arpegio',RATE:'Velocidad',LENGTH:'Largo de la frase, de 3 a 128 pasos',GATE:'Duración de cada nota'}],
+12:['ARP 2','Segunda ventana del arpegiador.','<b>ARP</b> otra vez, sale.',{OCTAVE:'Cuántas octavas recorre, de 1 a 4',HOLD:'Sigue sonando al soltar las teclas',SWING:'Retrasa las notas débiles',ACCENT:'Resalta algunas notas'}],
+6:['SEQ','La secuencia de esta máquina. Las teclas blancas prenden y apagan pasos.',SEQN+' <b>SEQ</b> otra vez: vista redonda.',{NOTE:'La nota del paso marcado',VEL:'La fuerza del paso',LENGTH:'Largo de la secuencia, de 3 a 128 pasos',GATE:'Cuánto dura la nota'}],
+7:['SEQ: paso','Más ajustes del paso marcado.','<b>SEL</b> pasa a las siguientes perillas. <b>SELECT</b> mueve el cursor.',{SLIDE:'Liga la nota con la siguiente',CHANCE:'Probabilidad de que suene',ROLL:'Redoble: repite el golpe hasta 4 veces',ROTATE:'Corre la secuencia un paso'}],
+8:['SEQ: color','Sonido propio para un solo paso.','<b>SEL</b> vuelve a las primeras perillas.',{TONE:'Brillo solo de este paso',MOVE:'Movimiento solo de este paso',VARY:'Cuánto cambian las variaciones al azar',LEVEL:'Volumen de la pista'}],
+ring:['SEQ: redonda','Cada máquina es una figura con una punta por golpe. Las apagadas quedan como sombra.',SEQN+' <b>SEL</b> pasa a las perillas del paso.',{TRACK:'Elige la máquina',ACTIVE:'La enciende o la apaga',LENGTH:'Largo de su secuencia, de 3 a 128',ROTATE:'Corre la secuencia un paso'}],
+11:['EDIT: mixer','Blancas 1 a 8 encienden o apagan cada pista; 9 a 16 la dejan sola.','<b>EDIT</b> otra vez: pistas 9 a 12.',{TRACK:'Elige la pista',LEVEL:'Volumen',PAN:'Izquierda o derecha',ACTIVE:'Encendida o apagada'}],
+10:['SEL: escala','El color marca la raíz, lo claro está en la escala y el punto negro es del acorde.','<b>SEL</b> otra vez, sale.',{ROOT:'La nota base',SCALE:'La escala, para el teclado y la secuencia',CHORD:'Un acorde por tecla en HYPER, COLD y METAL',SNAP:'Corrige las notas que se salen de la escala'}],
+9:['GLO','Ajustes de toda la canción.','<b>GLO</b> otra vez: la mezcla. Oprimido: los comandos para todas las máquinas.',{TEMPO:'Velocidad, de 60 a 200 BPM',SWING:'Retrasa los pasos débiles',HUMAN:'Toque menos exacto',PITCH:'Sube o baja toda la canción por semitonos'}],
+15:['GLO 2','La mezcla completa.','<b>GLO</b> otra vez: ajustes del equipo.',{FILTER:'A la izquierda oscurece, a la derecha adelgaza',GLUE:'Compresor de toda la mezcla',DELAY:'Tiempo del delay',REVERB:'Largo de la reverb'}],
+16:['GLO 3','Ajustes del equipo.','<b>GLO</b> otra vez, sale.',{CLICK:'Metrónomo',CHANNEL:'Canal MIDI',GLOW:'Brillo de las gráficas',START:'Al prender: RND canción nueva, NEW en blanco, LAST el último proyecto'}],
+18:['SAVE: proyectos','Ocho espacios. Elígelo con las teclas blancas 1 a 8.','<b>SAVE</b> guarda ahí, <b>SEL</b> lo carga y <b>REC</b> dos veces lo borra.',{SLOT:'Elige el proyecto',CURSOR:'Qué letra del nombre cambias',LETTER:'La letra',NAME:'Un nombre al azar'}]};
+const TAB=[
+['Empezar',[['Tocar','Las perillas se arrastran hacia arriba o abajo, o con la rueda. Las teclas suenan con el mouse o con Z S X D C V… y Q 2 W 3 E R…'],['Aprender','Oprime cualquier botón del panel: el texto bajo el equipo explica esa ventana y cada perilla.'],['Al abrir','Sale una canción nueva con 4 o 5 máquinas sonando. Las demás ya tienen secuencia, apagadas.'],['Encender','Entra a EDIT y toca las teclas blancas, o usa ACTIVE en la vista redonda.'],['Grabar','Entra a SEQ, oprime REC y toca.'],['Guardar','Oprime SAVE dos veces. Hay ocho proyectos.'],['Pistas','Doce: 1 a 4 synth, 5 a 8 percusión y 9 a 12 con la máquina que quieras.'],['SELECT','Mueve el tempo. En SEQ, el cursor de paso.']]],
+['Secuencia',[['OCT+','Oprimida, alarga esta secuencia al doble. Lo nuevo es una continuación que cambia, no una copia. Llega a 128 pasos.'],['OCT−','Oprimida, la deja en la mitad.'],['OCT, toque','Pasa a los 16 pasos anteriores o siguientes.'],['SEQ','Toque: lineal, redonda, salir. Oprimido: variaciones al azar, suéltalo cuando te guste una.'],['SEL','Toque: cambia las perillas. Oprimido: vuelve a la original o recupera lo borrado.'],['REC','Toque: graba. Oprimido: borra la secuencia de esta máquina.'],['ALGORITHM','Cambia de pista.'],['PRESETS','Cambia de patrón: A, B, C o D. El D empieza vacío.'],['Negras','1 a 8 silencian cada pista. La 9 deja sola la que ves.'],['Largos','Al empezar, los synths tienen de 32 a 128 pasos y la percusión 16 o 32, para que el ritmo se mantenga firme.']]],
+['Comandos GLO',[['+ SEQ','Ritmo nuevo: otras secuencias en todas las máquinas, con los mismos sonidos.'],['+ ARP','Groove: las mismas notas con acentos, redobles y swing.'],['+ OCT+','Alarga todas. Los synths llegan a 128 pasos y la percusión se queda en 32.'],['+ OCT−','Acorta todas, hasta 16.'],['+ SEL','Deshace lo último. Otra vez, lo rehace.'],['+ REC','Borra todas las secuencias y conserva los sonidos.'],['1,3 s','GLO oprimido solo: canción nueva. Si hay cambios sin guardar, te pide repetirlo.'],['Alcance','Ritmo, groove y largo cambian solo el patrón que suena: A, B, C o D.']]],
+['Máquinas',null],
+['Arpegio',[['Orden','UP, DWN, U-D, D-U, CON (de afuera hacia adentro), DIV (al revés), PLY (como las tocaste)'],['Ancla','PED repite la más grave, PIN la más aguda, 2X toca cada una dos veces, SKP salta'],['Azar','RND siempre distinto, LOK una frase al azar que se repite, WLK camina'],['Acordes','CHD, todas a la vez, en HYPER, COLD y METAL'],['Frases','GOA, TRN, ACD, GLP, DRK, EBM, DNB y HYP, con ritmo, silencios y acentos propios']]],
+['MIDI',[['CHANNEL','En ALL toca la pista visible. Con un número, doce canales seguidos tocan las doce pistas (del 1 al 5, para que quepan).'],['CC 20–31','HOME, ENV y FX, en orden'],['CC 74','FILTER, el de toda la mezcla'],['CC 85–88','FREQ, RESO, TYPE y ENV del filtro'],['CC 102–113','HOME 3, LFO y ARP, en orden'],['CC 114–117','TUNE, PUNCH, LOWCUT, DRIFT'],['CC 118, 119','DRIVE y DECAY'],['Reloj','Sigue el reloj de otro equipo, como la Syntakt.']]]];
+const FM={BASS:'REESE RUMBLE SUB GROWL PSY EBM PUNK',SYNTH:'ACID HYPER STAB HOOVER COLD METAL ZAP',DRUM:'KICK SNARE CLAP HAT OPEN CRASH TOM PERC'},LS=[['REESE','#ff5010','Bajo desafinado con sub. Drum and bass'],['ACID','#78ff1e','Línea con resonancia. Techno, acid'],['PSY','#ff9600','Bajo corto y redondo. Psytrance'],['EBM','#ff1868','Bajo digital, seco y con golpe. EBM'],['PUNK','#ff3cdc','Bajo de cuerda con chorus. Post-punk'],['RUMBLE','#7c68ff','Bajo rodante, redondo y con cuerpo. Drum and bass'],['HYPER','#148cff','Siete sierras por nota. Trance'],['STAB','#00ff70','Un acorde por tecla, delgado. Dub techno, rave'],['HOOVER','#be32ff','Lead que sube girando. Rave, drum and bass'],['COLD','#00e4ff','Coro frío. Darkwave, post-punk, trance'],['METAL','#a8ccff','FM metálico. Techno industrial, EBM'],['ZAP','#ffe800','Láser que cae sobre la nota. Psytrance'],['KICK','#fff6e2','Bombo. PUMP lo sigue'],['SNARE','#00ffd6','Redoblante'],['CLAP','#ff78ff','Palmas'],['HAT','#ccff00','Hi-hat cerrado. Corta al OPEN, como en una batería'],['TOM','#ff7000','Tambor grave. Con SHAPE pasa de madera a metal'],['PERC','#5078ff','Clave, cencerro y golpes metálicos'],['OPEN','#ffc800','Hi-hat abierto'],['CRASH','#78d6ff','Platillo largo, para marcar entradas'],['SUB','#285cff','Bajo puro que cae a su nota, tipo 808'],['GROWL','#ec28ff','Bajo que gruñe y se abre a tiempo. MOVE cambia la velocidad']];
+const row=([n,t,c])=>`<div><dt${c?` style="color:${c}"`:''}>${n}</dt><dd>${t}</dd></div>`;
+TAB.forEach(([n,l],i)=>{
+  const b=document.createElement('button'),p=document.createElement('div');
+  b.textContent=n;b.id='tb'+i;b.setAttribute('role','tab');b.setAttribute('aria-controls','pn'+i);p.id='pn'+i;p.className='pane';p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby',b.id);
+  p.innerHTML=l?`<dl>${l.map(row).join('')}</dl>`:`<div class="fam">${Object.entries(FM).map(([f,m])=>`<section><h2>${{BASS:'Bajos',SYNTH:'Synths',DRUM:'Percusión'}[f]}</h2><dl>${m.split(' ').map(k=>{const q=LS.find(x=>x[0]===k);return row([q[0],q[2],q[1]])}).join('')}</dl></section>`).join('')}</div>`;
+  $('tabs').append(b);$('panes').append(p);
+  b.onclick=()=>[...$('tabs').children].forEach((x,j)=>{const on=i===j;x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;$('pn'+j).hidden=!on});
+  b.onkeydown=v=>{const d={ArrowRight:1,ArrowLeft:-1}[v.key];if(d){const x=$('tabs').children[(i+d+TAB.length)%TAB.length];x.focus();x.click();v.stopPropagation()}};
+});
+$('tb0').click();
+let seen=-1;
+const guide=()=>{                            // what the window on the screen is, whenever it changes
+  const w=e.w_win();if(w===seen)return;seen=w;
+  const s=a=>{const m=new Uint8Array(e.memory.buffer);let t='';while(m[a])t+=String.fromCharCode(m[a++]);return t},pg=w&255,ring=w>>8&1,D=WIN[ring&&(w>>24&1)?'ring':pg]||WIN[0];
+  $('wt').textContent=D[0];$('wd').textContent=D[1];$('wn').innerHTML=D[2];$('who').innerHTML=`${s(e.w_mach())}<span>pista ${(w>>12&15)+1}, ${{BASS:'bajo',SYNTH:'synth',DRUM:'percusión'}[s(e.w_fam())]}</span>`;
+  $('knobs').innerHTML=[0,1,2,3].map(k=>{const n=s(e.w_lab(k));return `<div><dt>${n||'–'}</dt><dd>${n?D[3][n]||'':'Sin uso en percusión'}</dd></div>`}).join('');
+};
 const P=fm1Panel($('panel')),lcd=$('lcd').getContext('2d'),big=$('big').getContext('2d'),img=lcd.createImageData(240,240);
 let e,ac,saves=0,last=-1,vol=2900;
 const audio=()=>{
@@ -129,7 +138,7 @@ P.buttons.forEach(b=>hold(hit(b,b.name,'bt'),b.g,on=>e.w_btn(b.bit,on)));
 const key=(k,on)=>{P.keys[k].g.classList.toggle('held',!!on);e.w_key(k,on)};
 [...PANEL_BLACK_K,...PANEL_WHITE_K].forEach(k=>hold(hit(P.keys[k],P.keys[k].name,'ky'),P.keys[k].g,on=>e.w_key(k,on)));
 const tap=b=>{if(!e)return;audio();e.w_btn(b,1);e.w_btn(b,0)};
-$('play').onclick=()=>tap(10);$('new').onclick=()=>{if(!e)return;audio();e.w_btn(5,1);setTimeout(()=>e.w_btn(5,0),1450)};$('blank').onclick=()=>{if(!e)return;audio();e.w_btn(5,1);e.w_btn(11,1);setTimeout(()=>{e.w_btn(11,0);e.w_btn(5,0)},80)};const glo=b=>{if(!e)return;audio();e.w_btn(5,1);e.w_btn(b,1);setTimeout(()=>{e.w_btn(b,0);e.w_btn(5,0)},80)};$('beat').onclick=()=>glo(9);$('grv').onclick=()=>glo(8);$('und').onclick=()=>glo(1);$('intro').onclick=()=>{if(e)e.w_intro()};{const S=[['90 %',610],['50 %',581],['15 %',551],['con USB',0]];let i=0;$('bat').onclick=()=>{if(!e)return;i=(i+1)%4;e.w_bat(S[i][1]);$('bat').textContent='Batería: '+S[i][0]}};
+$('play').onclick=()=>tap(10);$('new').onclick=()=>{if(!e)return;audio();e.w_btn(5,1);setTimeout(()=>e.w_btn(5,0),1450)};$('blank').onclick=()=>{if(!e)return;audio();e.w_btn(5,1);e.w_btn(11,1);setTimeout(()=>{e.w_btn(11,0);e.w_btn(5,0)},80)};const glo=b=>{if(!e)return;audio();e.w_btn(5,1);e.w_btn(b,1);setTimeout(()=>{e.w_btn(b,0);e.w_btn(5,0)},80)};$('beat').onclick=()=>glo(9);$('grv').onclick=()=>glo(8);$('und').onclick=()=>glo(1);{const f=(k,l)=>P.buttons.find(b=>[k,l].includes(b.name.replace('−','-').replace(/\s/g,''))).bit;$('lon').onclick=()=>glo(f('OCT+','OCTplus'));$('sho').onclick=()=>glo(f('OCT-','OCTminus'))}$('intro').onclick=()=>{if(e)e.w_intro()};{const S=[['90 %',610],['50 %',581],['15 %',551],['con USB',0]];let i=0;$('bat').onclick=()=>{if(!e)return;i=(i+1)%4;e.w_bat(S[i][1]);$('bat').textContent='Batería: '+S[i][0]}};
 const map={};[...'zsxdcvgbhnjmq2w3er5t6y7ui'].forEach((c,i)=>map[c]=i);
 addEventListener('keydown',v=>{if(!e||v.repeat||v.ctrlKey||v.metaKey||v.altKey)return;const k=map[v.key.toLowerCase()];if(k!==undefined){audio();key(k,1)}else if(v.code==='Space'&&v.target.tagName!=='BUTTON'){v.preventDefault();tap(10)}});
 addEventListener('keyup',v=>{const k=map[v.key.toLowerCase()];if(e&&k!==undefined)key(k,0)});
@@ -147,7 +156,7 @@ const draw=t=>{
   const p=new Uint16Array(e.memory.buffer,e.w_fb(),57600),d=img.data;
   for(let i=0,j=0;i<57600;i++,j+=4){const v=p[i];d[j]=(v>>11)*255/31;d[j+1]=(v>>5&63)*255/63;d[j+2]=(v&31)*255/31;d[j+3]=255}
   lcd.putImageData(img,0,0);big.putImageData(img,0,0);
-  P.lights(e.w_ledb(),e.w_ledk());
+  P.lights(e.w_ledb(),e.w_ledk());guide();
   const m=e.w_color();if(m!==last){last=m;document.documentElement.style.setProperty('--m','#'+m.toString(16).padStart(6,'0'))}
   if(e.w_saves()!==saves){saves=e.w_saves();store()}
 };

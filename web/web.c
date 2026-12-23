@@ -86,3 +86,9 @@ X("w_intro") void w_intro(void) { intro_start(); }
 X("w_test") void w_test(uint32_t m, uint32_t pr) { uint32_t t; for (t = 0; t < NT; t++) g.mute[t] = t != 0; g.trk = 0; mach_set(0, m); preset_load(0, pr); if (drum(0)) for (t = 0; t < 16u; t++) { sq[0][0][t].on = t % 4u == 0 || t == 14u; sq[0][0][t].note[0] = 36; } g.level[0] = 100; g.root = 9; ui.intro = 0; ui.page = 0; }
 X("w_bat") void w_bat(int32_t v) { bat = v; }
 X("w_seed") void w_seed(uint32_t v) { rnd ^= v; }
+
+/* what the manual beside the screen needs to know: the window, and the names of its knobs */
+X("w_win") uint32_t w_win(void) { return ui.page | (uint32_t)(ui.ring != 0) << 8 | (uint32_t)drum(g.trk) << 9 | (uint32_t)g.trk << 12 | (uint32_t)g.mach[g.trk] << 16 | (uint32_t)(RSET != 0) << 24; }
+X("w_lab") const char *w_lab(uint32_t k) { return knob_name(k & 3u); }
+X("w_mach") const char *w_mach(void) { return M_NAME[MACH(g.trk)]; }
+X("w_fam") const char *w_fam(void) { return family(MACH(g.trk)); }
