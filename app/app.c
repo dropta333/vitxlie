@@ -1396,6 +1396,7 @@ static void song_random(void)
 void app_init(void)
 {
     uint32_t m, i, w[3] = {0, 0, 0};
+    memset(sq, 0, sizeof sq); memset(dly, 0, sizeof dly); memset(rv, 0, sizeof rv); memset(strl, 0, sizeof strl); memset(ens, 0, sizeof ens);      /* the pool comes as the last firmware left it: anything at all */
     tables();
     (void)plat_cpu2_set(1);                  /* the second core, if this FM-1 lends it: every path works without */
     for (m = 0; m < NT; m++) { tk[m].rn = 77777u * (m + 1u); tk[m].pos = -1; tk[m].dt = -1.0f; tk[m].tone = tk[m].move = -1.0f; for (i = 0; i < 4u; i++) tk[m].snote[i] = -1; }
