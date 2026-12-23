@@ -49,8 +49,8 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <dt>HOME</dt><dd>El sonido: TONE, SHAPE, MOVE, DIRT. Segundo toque: PUNCH (golpe), DRIVE (saturación), DECAY (nota más corta o más larga), CRUSH (sonido roto, digital). Tercer toque: RESO, SUB, GLIDE, NOISE (en percusión, LOFI, BODY y NOISE). Cuarto toque: TUNE (afinación), LOWCUT (quita graves), DRIFT (desafina un poco cada nota), WIDTH (ancho estéreo)</dd>
 <dt>SEL</dt><dd>ROOT, SCALE, CHORD y SNAP (la secuencia también sigue la escala). CHORD funciona en HYPER, COLD y METAL.</dd>
 <dt>EDIT</dt><dd>El mixer</dd>
-<dt>ENV</dt><dd>ATTACK, DECAY, SUSTAIN, RELEASE</dd>
-<dt>LFO</dt><dd>RATE, DEPTH, WAVE, TARGET, 18 destinos: TONE, SHAPE, PITCH, LEVEL, MOVE, DIRT, RESO, SUB, NOISE, PUNCH, DRIVE, DECAY, CRUSH, LOWCUT, WIDTH, PAN, DELAY y REVERB (en percusión, LOFI y BODY en vez de RESO y SUB). Si DEPTH está en cero, no se oye</dd>
+<dt>ENV</dt><dd>ATTACK, DECAY, SUSTAIN, RELEASE. Segundo toque, el filtro: FREQ, RESO, TYPE (LP suave, LP4 más fuerte, BP y HP) y ENV (cuánto lo mueve la envolvente: a la derecha lo abre, a la izquierda lo cierra)</dd>
+<dt>LFO</dt><dd>RATE, DEPTH, WAVE, TARGET, 19 destinos: TONE, SHAPE, PITCH, LEVEL, MOVE, DIRT, RESO, SUB, NOISE, PUNCH, DRIVE, DECAY, CRUSH, LOWCUT, WIDTH, PAN, DELAY, REVERB y FREQ, la del filtro (en percusión, LOFI y BODY en vez de RESO y SUB). Si DEPTH está en cero, no se oye</dd>
 <dt>FX</dt><dd>ECHO (cuántas veces repite), DELAY (cuánto suena), REVERB, PUMP (baja con el bombo)</dd>
 <dt>ARP</dt><dd>MODE, RATE, LENGTH, GATE. Segundo toque: OCTAVE, HOLD, SWING, ACCENT</dd>
 <dt>GLO</dt><dd>TEMPO, SWING, HUMAN (toque menos exacto), PITCH (sube o baja toda la canción por semitonos). Segundo toque: FILTER (a la izquierda oscurece, a la derecha adelgaza), GLUE (compresor de toda la mezcla), DELAY (tiempo del delay), REVERB (largo de la reverb). Tercer toque: CLICK (metrónomo), CHANNEL, GLOW (brillo de las gráficas), START (al prender: RND canción nueva, NEW en blanco, LAST tu último proyecto). Oprimido hasta que se llene la barra: canción nueva. Oprimido y SEQ: ritmo nuevo en todas las máquinas, con los mismos sonidos. Y ARP: más groove. Y SEL: deshace. Y REC: borra todas las secuencias</dd>
@@ -89,7 +89,7 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <dt>Azar</dt><dd>RND siempre distinto, LOK una frase al azar que se repite, WLK camina</dd>
 <dt>Acordes</dt><dd>CHD, todas a la vez (HYPER, COLD y METAL)</dd>
 <dt>Frases</dt><dd>GOA, TRN, ACD, GLP, DRK, EBM, DNB y HYP, con ritmo, silencios y acentos propios</dd></dl></div>
-<div><h2>Por MIDI</h2><dl><dt>CHANNEL</dt><dd>En ALL toca la pista visible. Con un número, ocho canales seguidos tocan las ocho pistas</dd><dt>CC 20 a 31</dt><dd>HOME, ENV y FX, en orden</dd><dt>CC 102 a 113</dt><dd>EDIT, LFO y ARP, en orden</dd><dt>CC 114 a 117</dt><dd>TUNE, PUNCH, LOWCUT, DRIFT</dd><dt>CC 74</dt><dd>FILTER, el de toda la mezcla</dd><dt>CC 118 y 119</dt><dd>DRIVE y DECAY</dd></dl></div>
+<div><h2>Por MIDI</h2><dl><dt>CHANNEL</dt><dd>En ALL toca la pista visible. Con un número, ocho canales seguidos tocan las ocho pistas</dd><dt>CC 20 a 31</dt><dd>HOME, ENV y FX, en orden</dd><dt>CC 102 a 113</dt><dd>EDIT, LFO y ARP, en orden</dd><dt>CC 114 a 117</dt><dd>TUNE, PUNCH, LOWCUT, DRIFT</dd><dt>CC 74</dt><dd>FILTER, el de toda la mezcla</dd><dt>CC 85 a 88</dt><dd>FREQ, RESO, TYPE y ENV del filtro</dd><dt>CC 118 y 119</dt><dd>DRIVE y DECAY</dd></dl></div>
 </section></main>
 <script>
 /*PANEL*/
