@@ -16,7 +16,7 @@ enum { M_REESE, M_ACID, M_PSY, M_EBM, M_PUNK, M_RUMBLE, M_HYPER, M_STAB, M_HOOVE
 #define ANY(t) ((t) < 4u || (t) >= 8u)
 #define SB(t) ((t) < 4u ? (t) : (t) - 4u)     /* and those have a string and an ensemble of their own: which */
 #define PGT 8u                               /* a page of tracks on the mixer and on SEQ: 1 to 8, 9 to 12 */
-#define TP0 (g.trk / PGT * PGT)              /* the first one of the page being shown, and how many */
+#define TP0 (ui.page == PG_MIX ? (uint32_t)ui.mix_pg : g.trk / PGT * PGT)              /* the first one of the page being shown, and how many */
 #define TPN (NT - TP0 < PGT ? NT - TP0 : PGT)
 enum { PG_SOUND, PG_EDIT, PG_ENV, PG_LFO, PG_FX, PG_ARP, NPP, PG_STEP = NPP, PG_LOCK, PG_TRACK, PG_GLO, PG_SCALE, PG_MIX, PG_ARP2, PG_MORE, PG_MORE2, PG_GLO2, PG_GLO3, PG_FILT, PG_SAVE, NPG };
 #define IS_GLO(p) ((p) == PG_GLO || (p) == PG_GLO2 || (p) == PG_GLO3)
@@ -1899,6 +1899,7 @@ void app_init(void)
 
 /* --------------------------------------------------------------- screen --- */
 #define INTRO_MS 4500u
+#define EDIT_MS 350u                         /* EDIT held longer than this is not a tap: it shows the twelve machines */
 #define GLO_MS 1300u                         /* GLO held for another song; until then its page of gestures shows */
 #define C_UI RGB(158, 157, 163)               /* the interface: white at 62 %, so that the values (pure white) stand out */
 #define C_INK RGB(8, 8, 8)                    /* on white: not quite black, which the glow would tint */
@@ -1907,7 +1908,7 @@ void app_init(void)
 static struct {
     uint32_t keys, btn, last, seq_t, hot_t[4], bpm_t, ask_t, name_t, msg_t, vary_t, intro_t, sel_t, rec_t, hint_t, glo_t, glo_ask, blank_ask, hint_h, busy_t;
     uint8_t page, seq_page, pslot, cursor, ask, ring;      /* ring: SEQ is seen round. rp: the place on it the knobs are on; rb: the step of the song at the top */
-    int32_t rp, rb; uint32_t ring_t, oct_t; uint8_t was_ring, oct_b, rset, mix_n, mix_from, mix_kept;      /* rset: the ring's own knobs. mix: how many of its pages were seen, the track it was opened on, and whether something was done there */
+    int32_t rp, rb; uint32_t ring_t, oct_t, edit_t, picked; uint8_t was_ring, edit_used, oct_b, rset, mix_n, mix_pg, mix_at[2];      /* rset: the ring's own knobs. mix: how many of its pages were seen, the one shown (its first track), and where one was on each */
     uint8_t boot_kept, glo_long, rec_long, held_used, seq_long, sel_long, back, intro, rec_n;
     int8_t sel, oct, rec_step;
     int32_t held, rec_key;                   /* the step held on SEQ, -1 none; the key being recorded live */
@@ -2689,6 +2690,19 @@ static int warns(const char *m)              /* red is for what is lost or did n
     for (i = 0; i < 8u; i++) { for (k = 0; m[k] && m[k] == W[i][k]; k++) ; if (m[k] == W[i][k]) return 1; }
     return 0;
 }
+#define EDIT_ON(now) (ui.btn >> B_EDIT & 1u && (ui.edit_used || (now) - ui.edit_t > EDIT_MS))
+static void pic_trk(void)                    /* EDIT is down: the twelve, as the white keys have them */
+{
+    uint32_t t; int32_t x, y; char b[4];
+    big(11, 11, "EDIT + KEY", 3, C_WHITE);
+    for (t = 0; t < NT; t++) {
+        int me = t == g.trk, off = g.mute[t]; uint16_t c = MC(t), q = me ? C_BLACK : off ? RGB(128, 126, 136) : c; const char *n = M_NAME[MACH(t)];
+        x = 4 + (int32_t)(t % 4u) * 59; y = 38 + (int32_t)(t / 4u) * 67;
+        cv_rect(x, y, 55, 62, me ? c : off ? RGB(20, 20, 24) : shade(c, 0.2f));
+        num((int32_t)t + 1, b); big(x + 5, y + 6, b, 3, me ? C_BLACK : off ? RGB(128, 126, 136) : C_WHITE);
+        big(x + 5, y + 30, n, 2, q); big(x + 5, y + 46, off ? "OFF" : "ON", 2, me ? C_BLACK : off ? RGB(84, 82, 92) : C_WHITE);
+    }
+}
 static void pic_glo(uint32_t now)            /* GLO is down: what each button does with it, and how long until another song */
 {
     static const char *const B[5] = {"SEQ", "ARP", "OCT", "SEL", "REC"}, *const W[5] = {"NEW BEAT", "GROOVE", "LENGTH - +", "UNDO", "CLEAR ALL"};
@@ -2773,6 +2787,7 @@ static void draw_all(uint32_t now)
     char b[12];
     if (ui.intro) { intro_draw(now - ui.intro_t); return; }
     if (ui.btn >> B_GLO & 1u && !ui.glo_long && now - ui.glo_t > 220u) { pic_glo(now); return; }
+    if (EDIT_ON(now)) { pic_trk(); return; }
     if (ui.page == PG_SAVE) { pic_save(now); strip(C_UI); return; }
     if (ui.ring && IS_SEQ(ui.page)) { pic_ring(now); return; }
     if (IS_GLO(ui.page)) {
@@ -2859,7 +2874,10 @@ static void ring_follow(uint32_t now, uint32_t keys)
 }
 static void trk_to(int32_t t)                /* past the eighth, the next page */
 {
-    uint32_t o = TP0; g.trk = (uint8_t)clamp(t, 0, NT - 1); if (TP0 != o) app_say(TP0 ? "TRACK 9-12" : "TRACK 1-8", "");
+    uint32_t o = TP0, p;
+    if (ui.page == PG_MIX && g.trk / PGT * PGT != o) t = clamp(ui.mix_at[o != 0], (int32_t)o, (int32_t)(o + TPN) - 1);      /* the other page of the mixer: from where one was on it */
+    g.trk = (uint8_t)clamp(t, 0, NT - 1); p = g.trk / PGT * PGT; ui.mix_at[p != 0] = g.trk; ui.mix_pg = (uint8_t)p;
+    if (p != o) app_say(p ? "TRACK 9-12" : "TRACK 1-8", "");
 }
 static void go(uint32_t page);
 static void intro_start(void) { ui.intro = 1; ui.intro_t = plat_ms(); }
@@ -2875,7 +2893,7 @@ static void turn(uint32_t k, int32_t d)
         if (k == 0) g.root = (uint8_t)((g.root + (up ? 1 : 11)) % 12); else if (k == 1) g.scale = (uint8_t)clamp(g.scale + (up ? 1 : -1), 0, NSCALE - 1);
         else if (k == 2) g.chord = (uint8_t)clamp(g.chord + (up ? 1 : -1), 0, 4); else g.snap = (uint8_t)up;
     } else if (ui.page == PG_MIX) {
-        ui.mix_kept = 1;
+        if (k) ui.mix_pg = (uint8_t)(g.trk / PGT * PGT);
         if (k == 0) { all_off(); trk_to((int32_t)g.trk + (up ? 1 : -1)); ui.sel = 0; }
         else if (k == 1) g.level[m] = (uint8_t)clamp(g.level[m] + d * 2, 0, 127);
         else if (k == 2) { int32_t o = pan[m], q = clamp(o + d * 3, 0, 127); if ((o < 64 && q > 64) || (o > 64 && q < 64)) q = 64; pan[m] = (uint8_t)q; }
@@ -2967,8 +2985,7 @@ static void rec_release(int32_t n, uint32_t keys)
 
 static void go(uint32_t page)
 {
-     if (ui.page == PG_MIX && page != PG_MIX && !ui.mix_kept) g.trk = ui.mix_from;       /* (only looked at: the machine is still the one it was) */
-     if (page == PG_MIX) { ui.mix_n = 1; ui.mix_from = g.trk; ui.mix_kept = 0; }
+     if (page == PG_MIX) { ui.mix_n = 1; ui.mix_pg = (uint8_t)(g.trk / PGT * PGT); }
      ui.page = (uint8_t)page; if (!IS_SEQ(page)) ui.ring = 0; memset(ui.hot_t, 0, sizeof ui.hot_t); ui.held = -1; all_off(); }
 
 static void len_say(int did, int up, int one)
@@ -2987,6 +3004,11 @@ static void solo(uint32_t t)
     if (of < 0 || g.mute[of]) memcpy(was, g.mute, sizeof was);
     of = (int32_t)t; for (q = 0; q < NT; q++) g.mute[q] = (uint8_t)(!alone && q != t);
 }
+static void pick(int32_t t)                  /* that machine, without leaving the window or touching what sounds */
+{
+    all_off(); g.trk = (uint8_t)clamp(t, 0, NT - 1); ui.mix_pg = (uint8_t)(g.trk / PGT * PGT); ui.mix_at[ui.mix_pg != 0] = g.trk;
+    ui.sel = (int8_t)clamp(ui.sel, 0, g.len[g.pat][g.trk] - 1); if (ui.ring) ring_to(); ui.name_t = plat_ms(); ui.edit_used = 1;
+}
 static void input(void)
 {
     static const uint8_t WK[16] = PLAT_WHITE_KEYS, BK[11] = PLAT_BLACK_KEYS;
@@ -2998,11 +3020,15 @@ static void input(void)
         ui.keys = keys; ui.btn = btn; plat_leds(0, 0);
         return;
     }
+    if (dn >> B_EDIT & 1u) { ui.edit_t = now; ui.edit_used = 0; dn &= ~(1u << B_EDIT); }
+    if (up >> B_EDIT & 1u && !ui.edit_used && now - ui.edit_t < EDIT_MS) dn |= 1u << B_EDIT;      /* (a tap: the mixer, when it comes up) */
     for (k = 0; k < NKEYS; k++) {
         uint32_t bit = 1u << k, is = keys & bit, was = ui.keys & bit;
         int32_t n = 53 + (int32_t)k + 12 * ui.oct - (bass(g.trk) ? 24 : 0), s = -1;
         if (!is == !was) continue;
-        if (ui.page == PG_MIX) { for (i = 0; i < 16u; i++) if (WK[i] == k && is && i % PGT < TPN) { if (i < PGT) g.mute[TP0 + i] ^= 1u; else solo(TP0 + i - PGT); } continue; }      /* white keys: 1 to 8 mute, 9 to 16 alone; of the page shown */
+        if (!is && ui.picked & bit) { ui.picked &= ~bit; continue; }
+        if (is && btn >> B_EDIT & 1u) { ui.picked |= bit; for (i = 0; i < NT; i++) if (WK[i] == k) pick((int32_t)i); continue; }
+        if (ui.page == PG_MIX) { for (i = 0; i < 16u; i++) if (WK[i] == k && is && i % PGT < TPN) { g.trk = (uint8_t)(TP0 + i % PGT); ui.mix_at[TP0 != 0] = g.trk; if (i < PGT) g.mute[TP0 + i] ^= 1u; else solo(TP0 + i - PGT); } continue; }      /* white keys: 1 to 8 mute, 9 to 16 alone; of the page shown */
         if (ui.page == PG_SAVE) { for (i = 0; i < NPROJ; i++) if (WK[i] == k && is) { ui.pslot = (uint8_t)i; ui.ask = 0; } continue; }
         if (IS_SEQ(ui.page) && !recording) { /* the 16 white keys are the steps, the first eight black ones mute the tracks */
             for (i = 0; i < TPN; i++) if (BK[i] == k && is) g.mute[TP0 + i] ^= 1u;
@@ -3050,7 +3076,7 @@ static void input(void)
         if (slot < 0) while (q < NPROJ - 1u && proj(q)) q++;
         ui.pslot = (uint8_t)(slot >= 0 ? (uint32_t)slot : q); ui.ask = 0; go(PG_SAVE);
     }
-    if (dn >> B_EDIT & 1u && ui.page == PG_MIX && ui.mix_n == 1u) { all_off(); ui.mix_n = 2; trk_to(TP0 ? 0 : (int32_t)PGT); dn &= ~(1u << B_EDIT); }      /* EDIT again: the other page of tracks */
+    if (dn >> B_EDIT & 1u && ui.page == PG_MIX && ui.mix_n == 1u) { all_off(); ui.mix_n = 2; ui.mix_pg = TP0 ? 0 : PGT; app_say(ui.mix_pg ? "TRACK 9-12" : "TRACK 1-8", ""); dn &= ~(1u << B_EDIT); }      /* EDIT again: the other page of tracks */
     { static const uint8_t PB[6][2] = {{B_EDIT, PG_MIX}, {B_ENV, PG_ENV}, {B_LFO, PG_LFO}, {B_FX, PG_FX}, {B_ARP, PG_ARP}, {B_GLO, PG_GLO}};
       for (i = 0; i < 6u; i++) if (dn >> PB[i][0] & 1u) { go(PB[i][1] == PG_ENV ? (ui.page == PG_ENV ? PG_FILT : ui.page == PG_FILT ? PG_SOUND : PG_ENV) : PB[i][1] == PG_GLO ? (ui.page == PG_GLO ? PG_GLO2 : ui.page == PG_GLO2 ? PG_GLO3 : ui.page == PG_GLO3 ? PG_SOUND : PG_GLO) : ui.page == PB[i][1] ? (PB[i][1] == PG_ARP ? PG_ARP2 : PG_SOUND) : ui.page == PG_ARP2 && PB[i][1] == PG_ARP ? PG_SOUND : PB[i][1]); break; } }      /* (ARP has two pages, GLO three) */
     if (dn >> B_GLO & 1u) { ui.glo_t = now; ui.glo_long = 0; }
@@ -3099,8 +3125,8 @@ static void input(void)
     } else ui.oct_t = 0;
     if (dn >> B_OCTDN & 1u) { ui.oct = (int8_t)clamp(ui.oct - 1, -2, 2); all_off(); }
     if (dn >> B_OCTUP & 1u) { ui.oct = (int8_t)clamp(ui.oct + 1, -2, 2); all_off(); }
+    if (btn >> B_EDIT & 1u && (e = plat_enc(EN_ALGO))) pick((int32_t)g.trk + (e > 0 ? 1 : -1));
     if ((e = plat_enc(EN_ALGO))) { all_off();   /* the machine; on SEQ the track */
-        if (ui.page == PG_MIX) ui.mix_kept = 1;
         if (IS_SEQ(ui.page) || ui.page == PG_MIX) trk_to((int32_t)g.trk + (e > 0 ? 1 : -1)); else if (ANY(g.trk)) mach_set(g.trk, mach_next(MACH(g.trk), e > 0, 0));
         else mach_set(g.trk, mach_next(MACH(g.trk), e > 0, 1)); ui.sel = (int8_t)clamp(ui.sel, 0, g.len[g.pat][g.trk] - 1); ui.name_t = now; }
     if ((e = plat_enc(EN_PRESET))) {         /* on SEQ the pattern, else the sound */
@@ -3153,7 +3179,7 @@ void app_frame(void)
     ui.fl += ((ui.page == PG_FILT ? 1.0f : 0.0f) - ui.fl) * (ui.page == PG_FILT || ui.page == PG_ENV ? 0.38f : 1.0f);
     for (k = 0; k < NT; k++) ui.lane[k] += ((k == g.trk ? 1.0f : 0.0f) - ui.lane[k]) * 0.4f;
     if (rows > 80u) rows = 80u;
-    gl_many = ui.intro; glow = ui.intro || cfg_glow && (ui.page < NPP || ui.page == PG_FILT || ui.page == PG_ARP2 || IS_MORE(ui.page)) && !lod && !(ui.btn >> B_GLO & 1u && !ui.glo_long);          /* (the light goes first when the processor is short) */
+    gl_many = ui.intro; glow = ui.intro || cfg_glow && (ui.page < NPP || ui.page == PG_FILT || ui.page == PG_ARP2 || IS_MORE(ui.page)) && !lod && !(ui.btn >> B_GLO & 1u && !ui.glo_long) && !(ui.btn >> B_EDIT & 1u);          /* (the light goes first when the processor is short) */
     ui.odd ^= 1u; gl_x0 = GW; gl_x1 = 0; gl_y0 = 168u;
     for (k = 0; k < 4u; k++) if (ui.hot[k] > 0.0f) { if (gl_x0 == GW) gl_x0 = (uint8_t)((4u + k * 58u) / 4u); gl_x1 = (uint8_t)((61u + k * 58u) / 4u + 1u); }
     if (ui.intro) intro_light(now - ui.intro_t);
