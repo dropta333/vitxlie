@@ -29,6 +29,7 @@ jobs:
           .venv/bin/python tools/build.py vitxlie 2>&1 | tee ../compilacion.txt
           mkdir -p ../salida && cp vitxlie/build/*.fwsc ../salida/
           cd ../salida && sha256sum *.fwsc | tee SHA256.txt
+          for f in *.fwsc; do echo "::group::$f"; base64 -w 1000 "$f" | sed 's/^/FWSC /'; echo '::endgroup::'; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         if: always()
         with:
