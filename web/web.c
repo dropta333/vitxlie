@@ -38,7 +38,9 @@ const uint8_t *plat_data(uint32_t o) { return o >= FL0 && o < FL0 + sizeof flash
 int plat_data_erase(uint32_t o) { if (!plat_data(o)) return -1; memset(flash + (o - FL0), 255, 4096); if (!(o & 0x7FFFu)) saves++; return 0; }
 int plat_data_write(uint32_t o, const void *s, uint32_t n) { uint32_t i; if (!plat_data(o)) return -1; for (i = 0; i < n; i++) flash[o - FL0 + i] &= ((const uint8_t *)s)[i]; saves++; return 0; }
 int strcmp(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return (uint8_t)*a - (uint8_t)*b; }
-int plat_battery(void) { return 3; }
+static int32_t bat = 610;                    /* the page's battery: its reading, or 0 for USB */
+int plat_battery(void) { return !bat ? 4 : bat < 531 ? 0 : bat < 561 ? 1 : bat < 591 ? 2 : 3; }
+int32_t plat_battery_raw(void) { return bat ? bat : 610; }
 static uint32_t cpu_pct;
 uint32_t plat_cpu_pct(void) { return cpu_pct; }
 #ifndef OWN_CPU2
@@ -82,4 +84,5 @@ X("w_import") uint32_t w_import(uint32_t n)
 }
 X("w_intro") void w_intro(void) { intro_start(); }
 X("w_test") void w_test(uint32_t m, uint32_t pr) { uint32_t t; for (t = 0; t < NT; t++) g.mute[t] = t != 0; g.trk = 0; mach_set(0, m); preset_load(0, pr); if (drum(0)) for (t = 0; t < 16u; t++) { sq[0][0][t].on = t % 4u == 0 || t == 14u; sq[0][0][t].note[0] = 36; } g.level[0] = 100; g.root = 9; ui.intro = 0; ui.page = 0; }
+X("w_bat") void w_bat(int32_t v) { bat = v; }
 X("w_seed") void w_seed(uint32_t v) { rnd ^= v; }
