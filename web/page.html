@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VITXLIE, prototipo tocable</title>
-<meta name="claude:search" content="Emulador de VITXLIE, un firmware de sintetizador oscuro para el M-VAVE FM-1, sobre el panel completo del equipo. Doce máquinas y cuatro percusiones para techno, trance, psytrance, drum and bass, EBM y post-punk, ocho pistas, escalas y acordes, ocho proyectos, secuenciador de hasta 128 pasos con variaciones al azar, LFO, arpegiador, efectos e intro animada. Fondo negro y un color por máquina.">
+<meta name="claude:search" content="Emulador de VITXLIE, un firmware de sintetizador oscuro para el M-VAVE FM-1, sobre el panel completo del equipo. Doce máquinas y seis percusiones para techno, trance, psytrance, drum and bass, EBM y post-punk, doce pistas, escalas y acordes, ocho proyectos, secuenciador de hasta 128 pasos con variaciones al azar, LFO, arpegiador, efectos e intro animada. Fondo negro y un color por máquina.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <style>
 :root{color-scheme:dark;--c:#a8a7ad;--m:#ff5010;--ink:#eeeaf4;--dim:#a49fb0;--line:#2c2636;--panel-lit:var(--m);--panel-lit-ink:#000;--panel-lit-white:var(--m);--panel-lit-black:var(--m)}
@@ -32,7 +32,7 @@ h1,h2{line-height:1.05;margin:0;font-weight:700}canvas{image-rendering:pixelated
 <h1>Dale a PLAY y gira</h1>
 <p id="tip">Las perillas se arrastran hacia arriba o hacia abajo, o con la rueda. <b>ALGORITHM</b> cambia de máquina, <b>PRESETS</b> cambia de sonido, <b>SELECT</b> mueve el tempo y <b>KNOB 1 a 4</b> mueven los parámetros de abajo.</p>
 <p>Cada vez que abres VITXLIE suena una canción nueva. Deja oprimido <b>GLO</b> para que salga otra, con otras máquinas y sonidos. Con <b>GLO</b> oprimido, toca <b>SEQ</b> para cambiar el ritmo de todas las máquinas sin tocar los sonidos, <b>ARP</b> para darles más groove, <b>SEL</b> para deshacer, o <b>REC</b> para dejar todo en blanco. Si una te gusta, guárdala en <b>SAVE</b>.</p>
-<p>Hay ocho pistas: cuatro de synth y cuatro de percusión. Para pasar de una a otra, entra a <b>SEQ</b> y gira <b>ALGORITHM</b>, o abre el mixer con <b>EDIT</b>. <b>HOME</b> muestra la máquina que estás usando, y con cada toque abre cuatro parámetros más.</p>
+<p>Hay doce pistas: cuatro de synth, cuatro de percusión y cuatro complementarias, que aceptan cualquier máquina. En el mixer y en SEQ, al pasar de la octava aparece la segunda página, con las 9 a 12. Para pasar de una a otra, entra a <b>SEQ</b> y gira <b>ALGORITHM</b>, o abre el mixer con <b>EDIT</b>. <b>HOME</b> muestra la máquina que estás usando, y con cada toque abre cuatro parámetros más.</p>
 <p><b>SEL</b> abre las escalas y acordes, sobre un piano: el color marca la raíz, lo claro está en la escala y el punto negro es parte del acorde. <b>EDIT</b> abre el <b>mixer</b>. <b>SAVE</b> abre tus proyectos: oprímelo otra vez para guardar.</p>
 <p><b>SEQ</b> entra y sale de la secuencia. Si lo dejas oprimido adentro, van saliendo variaciones: suéltalo cuando te guste una. Con <b>SEL</b> oprimido regresa la original. Para alargar la secuencia de esa máquina, gira <b>KNOB 3</b> (LENGTH), de 3 a 128 pasos, igual que en el arpegio.</p>
 <p><b>ARP</b>: elige un MODE, mantén varias teclas y sube LENGTH. Oprímelo otra vez para su segunda ventana, donde HOLD lo deja sonando solo.</p>
@@ -62,7 +62,7 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <dt>ALGORITHM</dt><dd>Cambia de pista</dd>
 <dt>Teclas blancas</dt><dd>16 pasos a la vez. Toca para prender o apagar</dd>
 <dt>OCT- y OCT+</dt><dd>Los 16 pasos anteriores o siguientes</dd>
-<dt>Negras 1 a 8</dt><dd>Silencian cada pista</dd>
+<dt>Negras 1 a 8</dt><dd>Silencian cada pista de la página que ves</dd>
 <dt>Negra 9</dt><dd>Deja sola la pista que ves</dd>
 <dt>SELECT</dt><dd>Mueve el cursor de paso</dd>
 <dt>PRESETS</dt><dd>Cambia de patrón: A, B, C o D (D está vacío)</dd>
@@ -70,7 +70,7 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <dt>Perillas 2</dt><dd>SLIDE, CHANCE y ROLL del paso, y ROTATE para correr la secuencia</dd>
 <dt>Perillas 3</dt><dd>TONE y MOVE solo para ese paso, VARY (cuánto cambia al azar) y LEVEL</dd></dl></div>
 <div><h2>En el MIXER (EDIT)</h2><dl>
-<dt>Blancas 1 a 8</dt><dd>Activan o apagan cada pista: ON o OFF debajo del nombre</dd>
+<dt>Blancas 1 a 8</dt><dd>Activan o apagan cada pista de la página: ON o OFF debajo del nombre</dd>
 <dt>Blancas 9 a 16</dt><dd>Dejan sonando solo esa pista. Otra vez, vuelven todas</dd>
 <dt>KNOB 1</dt><dd>Elige la pista (también ALGORITHM)</dd>
 <dt>KNOB 2 y 3</dt><dd>Volumen y paneo</dd>
@@ -89,7 +89,7 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <dt>Azar</dt><dd>RND siempre distinto, LOK una frase al azar que se repite, WLK camina</dd>
 <dt>Acordes</dt><dd>CHD, todas a la vez (HYPER, COLD y METAL)</dd>
 <dt>Frases</dt><dd>GOA, TRN, ACD, GLP, DRK, EBM, DNB y HYP, con ritmo, silencios y acentos propios</dd></dl></div>
-<div><h2>Por MIDI</h2><dl><dt>CHANNEL</dt><dd>En ALL toca la pista visible. Con un número, ocho canales seguidos tocan las ocho pistas</dd><dt>CC 20 a 31</dt><dd>HOME, ENV y FX, en orden</dd><dt>CC 102 a 113</dt><dd>EDIT, LFO y ARP, en orden</dd><dt>CC 114 a 117</dt><dd>TUNE, PUNCH, LOWCUT, DRIFT</dd><dt>CC 74</dt><dd>FILTER, el de toda la mezcla</dd><dt>CC 85 a 88</dt><dd>FREQ, RESO, TYPE y ENV del filtro</dd><dt>CC 118 y 119</dt><dd>DRIVE y DECAY</dd></dl></div>
+<div><h2>Por MIDI</h2><dl><dt>CHANNEL</dt><dd>En ALL toca la pista visible. Con un número, doce canales seguidos tocan las doce pistas (del 1 al 5, para que quepan todos)</dd><dt>CC 20 a 31</dt><dd>HOME, ENV y FX, en orden</dd><dt>CC 102 a 113</dt><dd>EDIT, LFO y ARP, en orden</dd><dt>CC 114 a 117</dt><dd>TUNE, PUNCH, LOWCUT, DRIFT</dd><dt>CC 74</dt><dd>FILTER, el de toda la mezcla</dd><dt>CC 85 a 88</dt><dd>FREQ, RESO, TYPE y ENV del filtro</dd><dt>CC 118 y 119</dt><dd>DRIVE y DECAY</dd></dl></div>
 </section></main>
 <script>
 /*PANEL*/
@@ -97,7 +97,7 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <script>
 {
 const $=i=>document.getElementById(i),B64="/*WASM*/",KEY='vitxlie4';
-$('mq').innerHTML=[['REESE','#ff5010','Bajo desafinado con sub. Drum and bass'],['ACID','#78ff1e','Línea con resonancia. Techno, acid'],['PSY','#ff9600','Bajo corto y redondo. Psytrance'],['EBM','#ff1868','Bajo digital, seco y con golpe. EBM'],['PUNK','#ff3cdc','Bajo de cuerda con chorus. Post-punk'],['RUMBLE','#7c68ff','Sub con retumbe. Techno'],['HYPER','#148cff','Siete sierras por nota. Trance'],['STAB','#00ff70','Un acorde por tecla, delgado. Dub techno, rave'],['HOOVER','#be32ff','Lead que sube girando. Rave, drum and bass'],['COLD','#00e4ff','Coro frío. Darkwave, post-punk, trance'],['METAL','#a8ccff','FM metálico. Techno industrial, EBM'],['ZAP','#ffe800','Láser que cae sobre la nota. Psytrance'],['KICK','#fff6e2','Bombo. PUMP lo sigue'],['SNARE','#00ffd6','Redoblante'],['CLAP','#ff78ff','Palmas'],['HAT','#ccff00','Hi-hat. Con MOVE, los golpes fuertes se abren'],['TOM','#ffc800','Tambor grave. Con SHAPE pasa de madera a metal'],['PERC','#5078ff','Clave, cencerro y golpes metálicos']].map(([n,c,t])=>`<dt style="color:${c}">${n}</dt><dd>${t}</dd>`).join('');
+$('mq').innerHTML=[['REESE','#ff5010','Bajo desafinado con sub. Drum and bass'],['ACID','#78ff1e','Línea con resonancia. Techno, acid'],['PSY','#ff9600','Bajo corto y redondo. Psytrance'],['EBM','#ff1868','Bajo digital, seco y con golpe. EBM'],['PUNK','#ff3cdc','Bajo de cuerda con chorus. Post-punk'],['RUMBLE','#7c68ff','Sub con retumbe. Techno'],['HYPER','#148cff','Siete sierras por nota. Trance'],['STAB','#00ff70','Un acorde por tecla, delgado. Dub techno, rave'],['HOOVER','#be32ff','Lead que sube girando. Rave, drum and bass'],['COLD','#00e4ff','Coro frío. Darkwave, post-punk, trance'],['METAL','#a8ccff','FM metálico. Techno industrial, EBM'],['ZAP','#ffe800','Láser que cae sobre la nota. Psytrance'],['KICK','#fff6e2','Bombo. PUMP lo sigue'],['SNARE','#00ffd6','Redoblante'],['CLAP','#ff78ff','Palmas'],['HAT','#ccff00','Hi-hat. Con MOVE, los golpes fuertes se abren'],['TOM','#ff7000','Tambor grave. Con SHAPE pasa de madera a metal'],['PERC','#5078ff','Clave, cencerro y golpes metálicos']].map(([n,c,t])=>`<dt style="color:${c}">${n}</dt><dd>${t}</dd>`).join('');
 const P=fm1Panel($('panel')),lcd=$('lcd').getContext('2d'),big=$('big').getContext('2d'),img=lcd.createImageData(240,240);
 let e,ac,saves=0,last=-1,vol=2900;
 const audio=()=>{

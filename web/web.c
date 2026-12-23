@@ -66,7 +66,7 @@ X("w_color") uint32_t w_color(void) { uint32_t c = MC(g.trk); return (c >> 11) *
 X("w_saves") uint32_t w_saves(void) { return saves; }
 X("w_flash") uint8_t *w_flash(void) { return flash; }
 X("w_blank") void w_blank(void) { memset(flash, 255, sizeof flash); }
-X("w_last") uint32_t w_last(uint32_t set, uint32_t v) { uint32_t *q = (uint32_t *)(void *)store[OBJ_SETTINGS]; if (set) { q[0] = MAGIC; q[1] = v; store_n[OBJ_SETTINGS] = 8; } return store_n[OBJ_SETTINGS] ? q[1] : 0; }
+X("w_last") uint32_t w_last(uint32_t set, uint32_t v) { uint32_t *q = (uint32_t *)(void *)store[OBJ_SETTINGS]; if (set) { q[0] = MAGIC8; q[1] = v; store_n[OBJ_SETTINGS] = 8; } return store_n[OBJ_SETTINGS] ? q[1] : 0; }
 /* what the version before this one kept (four tracks, one project): brought over as a project */
 typedef struct { uint32_t magic; uint8_t p[4][NPP][4], preset[4], level[4], mute[4], vary[4], len[4][4], mach[4], mem[12][NPP][4], have[12], trk, bpm, swing, chan, pat; int8_t shift; uint8_t rsv[2]; } old_t;
 static struct { uint8_t o[3840]; uint8_t s[8][3840]; } olds;
