@@ -1401,7 +1401,7 @@ void app_init(void)
     for (m = 0; m < NT; m++) { tk[m].rn = 77777u * (m + 1u); tk[m].pos = -1; tk[m].dt = -1.0f; tk[m].tone = tk[m].move = -1.0f; for (i = 0; i < 4u; i++) tk[m].snote[i] = -1; }
     if (plat_store_load(OBJ_SETTINGS, w, sizeof w) < 8 || w[0] != MAGIC) w[2] = 0;
     boots = w[2] + 1u; rnd = rnd_at(boots ^ rnd) | 1u; for (i = 0; i < 8u; i++) (void)rand01();
-    song_random(); slot_keep();              /* always a new one: what was kept is in SAVE */
+    song_random();                           /* always a new one: what was kept is in SAVE */
     base_all(); unsaved = 0;
 }
 
@@ -1414,7 +1414,7 @@ void app_init(void)
 static struct {
     uint32_t keys, btn, last, seq_t, hot_t[4], bpm_t, ask_t, name_t, msg_t, vary_t, intro_t, sel_t, rec_t, hint_t, glo_t, glo_ask, blank_ask, hint_h;
     uint8_t page, seq_page, pslot, cursor, ask;
-    uint8_t glo_long, rec_long, held_used, seq_long, sel_long, back, intro, rec_n;
+    uint8_t boot_kept, glo_long, rec_long, held_used, seq_long, sel_long, back, intro, rec_n;
     int8_t sel, oct, rec_step;
     int32_t held, rec_key;                   /* the step held on SEQ, -1 none; the key being recorded live */
     uint32_t rec_tick;
@@ -2293,6 +2293,7 @@ void app_frame(void)
     was = ui.last; ui.last = now;
     if (ui.intro && now - ui.intro_t >= INTRO_MS) ui.intro = 0;
     if (ui.intro) ui.hint_h = now;
+    else if (ui.boot_kept < 2u && ++ui.boot_kept == 2u) slot_keep();       /* the count of starts, once the intro is over (never while starting) */
     ui.lev += (fm_minf(1.0f, tk[g.trk].level * 1.7f) - ui.lev) * 0.5f; ui.beat = tk[g.trk].beat;
     for (k = 0; k < 4u; k++) { float to = ui.hot_t[k] && now - ui.hot_t[k] < 900u ? 1.0f : 0.0f; ui.hot[k] += (to - ui.hot[k]) * (to > 0.5f ? 0.6f : 0.4f); if (ui.hot[k] < 0.03f) ui.hot[k] = 0.0f; }
     {                                        /* what the pictures follow */
