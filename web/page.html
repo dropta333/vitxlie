@@ -48,7 +48,7 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <div><h2>Botones</h2><dl>
 <dt>HOME</dt><dd>El sonido: TONE, SHAPE, MOVE, DIRT. Segundo toque: PUNCH (golpe), DRIVE (saturación), DECAY (nota más corta o más larga), CRUSH (sonido roto, digital). Tercer toque: RESO, SUB, GLIDE, NOISE (en percusión, LOFI, BODY y NOISE). Cuarto toque: TUNE (afinación), LOWCUT (quita graves), DRIFT (desafina un poco cada nota), WIDTH (ancho estéreo)</dd>
 <dt>SEL</dt><dd>ROOT, SCALE, CHORD y SNAP (la secuencia también sigue la escala). CHORD funciona en HYPER, COLD y METAL.</dd>
-<dt>EDIT</dt><dd>El mixer</dd>
+<dt>EDIT</dt><dd>El mixer, pistas 1 a 8. Segundo toque: 9 a 12. Tercero, sale</dd>
 <dt>ENV</dt><dd>ATTACK, DECAY, SUSTAIN, RELEASE. Segundo toque, el filtro: FREQ, RESO, TYPE (LP suave, LP4 más fuerte, BP y HP) y ENV (cuánto lo mueve la envolvente: a la derecha lo abre, a la izquierda lo cierra)</dd>
 <dt>LFO</dt><dd>RATE, DEPTH, WAVE, TARGET, 19 destinos: TONE, SHAPE, PITCH, LEVEL, MOVE, DIRT, RESO, SUB, NOISE, PUNCH, DRIVE, DECAY, CRUSH, LOWCUT, WIDTH, PAN, DELAY, REVERB y FREQ, la del filtro (en percusión, LOFI y BODY en vez de RESO y SUB). Si DEPTH está en cero, no se oye</dd>
 <dt>FX</dt><dd>ECHO (cuántas veces repite), DELAY (cuánto suena), REVERB, PUMP (baja con el bombo)</dd>
@@ -56,7 +56,7 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <dt>GLO</dt><dd>TEMPO, SWING, HUMAN (toque menos exacto), PITCH (sube o baja toda la canción por semitonos). Segundo toque: FILTER (a la izquierda oscurece, a la derecha adelgaza), GLUE (compresor de toda la mezcla), DELAY (tiempo del delay), REVERB (largo de la reverb). Tercer toque: CLICK (metrónomo), CHANNEL, GLOW (brillo de las gráficas), START (al prender: RND canción nueva, NEW en blanco, LAST tu último proyecto). Oprimido hasta que se llene la barra: canción nueva. Oprimido y SEQ: ritmo nuevo en todas las máquinas, con los mismos sonidos. Y ARP: más groove. Y SEL: deshace. Y REC: borra todas las secuencias</dd>
 <dt>SAVE</dt><dd>Tus ocho proyectos. Aquí quedan en este navegador</dd></dl></div>
 <div><h2>Ventana SEQ</h2><dl>
-<dt>SEQ</dt><dd>Otro toque muestra la vista redonda: cada máquina es una figura, con una punta por cada golpe, y la manecilla recorre el compás. Un toque más sale. Oprimido, crea secuencias al azar</dd>
+<dt>SEQ</dt><dd>Otro toque muestra la vista redonda: cada máquina es una figura, con una punta por cada golpe, y la manecilla recorre el compás. Ahí KNOB 1 elige la máquina (TRACK) y KNOB 2 la enciende o la apaga (ACTIVE); SEL pasa a las perillas del paso. Un toque más sale. Oprimido, crea secuencias al azar</dd>
 <dt>REC</dt><dd>Un toque graba. Oprimido, borra toda la secuencia de esa pista. Para borrar todas, GLO oprimido y REC</dd>
 <dt>SEL</dt><dd>Un toque cambia las perillas. Oprimido, vuelve a la original o recupera lo que borraste</dd>
 <dt>ALGORITHM</dt><dd>Cambia de pista</dd>
@@ -71,7 +71,7 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <dt>Perillas 3</dt><dd>TONE y MOVE solo para ese paso, VARY (cuánto cambia al azar) y LEVEL</dd></dl></div>
 <div><h2>En el MIXER (EDIT)</h2><dl>
 <dt>Blancas 1 a 8</dt><dd>Activan o apagan cada pista de la página: ON o OFF debajo del nombre</dd>
-<dt>Blancas 9 a 16</dt><dd>Dejan sonando solo esa pista. Otra vez, vuelven todas</dd>
+<dt>Blancas 9 a 16</dt><dd>Dejan sonando solo esa pista. Otra vez, vuelven las que estaban</dd>
 <dt>KNOB 1</dt><dd>Elige la pista (también ALGORITHM)</dd>
 <dt>KNOB 2 y 3</dt><dd>Volumen y paneo</dd>
 <dt>KNOB 4</dt><dd>ACTIVE: enciende o apaga la pista elegida</dd></dl></div>
@@ -97,7 +97,7 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <script>
 {
 const $=i=>document.getElementById(i),B64="/*WASM*/",KEY='vitxlie4';
-$('mq').innerHTML=[['REESE','#ff5010','Bajo desafinado con sub. Drum and bass'],['ACID','#78ff1e','Línea con resonancia. Techno, acid'],['PSY','#ff9600','Bajo corto y redondo. Psytrance'],['EBM','#ff1868','Bajo digital, seco y con golpe. EBM'],['PUNK','#ff3cdc','Bajo de cuerda con chorus. Post-punk'],['RUMBLE','#7c68ff','Bajo rodante, redondo y con cuerpo. Drum and bass'],['HYPER','#148cff','Siete sierras por nota. Trance'],['STAB','#00ff70','Un acorde por tecla, delgado. Dub techno, rave'],['HOOVER','#be32ff','Lead que sube girando. Rave, drum and bass'],['COLD','#00e4ff','Coro frío. Darkwave, post-punk, trance'],['METAL','#a8ccff','FM metálico. Techno industrial, EBM'],['ZAP','#ffe800','Láser que cae sobre la nota. Psytrance'],['KICK','#fff6e2','Bombo. PUMP lo sigue'],['SNARE','#00ffd6','Redoblante'],['CLAP','#ff78ff','Palmas'],['HAT','#ccff00','Hi-hat cerrado. Corta al OPEN, como en una batería'],['TOM','#ff7000','Tambor grave. Con SHAPE pasa de madera a metal'],['PERC','#5078ff','Clave, cencerro y golpes metálicos'],['OPEN','#ffc800','Hi-hat abierto'],['CRASH','#78d6ff','Platillo largo, para marcar entradas'],['SUB','#285cff','Bajo puro que cae a su nota, tipo 808'],['GROWL','#ec28ff','Bajo que gruñe y se abre a tiempo. MOVE cambia la velocidad']].map(([n,c,t])=>`<dt style="color:${c}">${n}</dt><dd>${t}</dd>`).join('');
+{const FM={BASS:'REESE RUMBLE SUB GROWL PSY EBM PUNK',SYNTH:'ACID HYPER STAB HOOVER COLD METAL ZAP',DRUM:'KICK SNARE CLAP HAT OPEN CRASH TOM PERC'},LS=[['REESE','#ff5010','Bajo desafinado con sub. Drum and bass'],['ACID','#78ff1e','Línea con resonancia. Techno, acid'],['PSY','#ff9600','Bajo corto y redondo. Psytrance'],['EBM','#ff1868','Bajo digital, seco y con golpe. EBM'],['PUNK','#ff3cdc','Bajo de cuerda con chorus. Post-punk'],['RUMBLE','#7c68ff','Bajo rodante, redondo y con cuerpo. Drum and bass'],['HYPER','#148cff','Siete sierras por nota. Trance'],['STAB','#00ff70','Un acorde por tecla, delgado. Dub techno, rave'],['HOOVER','#be32ff','Lead que sube girando. Rave, drum and bass'],['COLD','#00e4ff','Coro frío. Darkwave, post-punk, trance'],['METAL','#a8ccff','FM metálico. Techno industrial, EBM'],['ZAP','#ffe800','Láser que cae sobre la nota. Psytrance'],['KICK','#fff6e2','Bombo. PUMP lo sigue'],['SNARE','#00ffd6','Redoblante'],['CLAP','#ff78ff','Palmas'],['HAT','#ccff00','Hi-hat cerrado. Corta al OPEN, como en una batería'],['TOM','#ff7000','Tambor grave. Con SHAPE pasa de madera a metal'],['PERC','#5078ff','Clave, cencerro y golpes metálicos'],['OPEN','#ffc800','Hi-hat abierto'],['CRASH','#78d6ff','Platillo largo, para marcar entradas'],['SUB','#285cff','Bajo puro que cae a su nota, tipo 808'],['GROWL','#ec28ff','Bajo que gruñe y se abre a tiempo. MOVE cambia la velocidad']];$('mq').innerHTML=Object.entries(FM).map(([f,l])=>`<dt style="color:#9e9da3;margin-top:10px">${f}</dt><dd></dd>`+l.split(' ').map(k=>{const [n,c,t]=LS.find(x=>x[0]===k);return `<dt style="color:${c}">${n}</dt><dd>${t}</dd>`}).join('')).join('')}
 const P=fm1Panel($('panel')),lcd=$('lcd').getContext('2d'),big=$('big').getContext('2d'),img=lcd.createImageData(240,240);
 let e,ac,saves=0,last=-1,vol=2900;
 const audio=()=>{
