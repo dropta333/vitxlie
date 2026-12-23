@@ -767,11 +767,11 @@ COLDF void crusher(float *L, float *R, uint32_t n, track_t *t, float c)
 }
 /* WIDTH: a copy five milliseconds late, added on one side and taken from the other; in mono it goes away whole */
 #define WID 256u
-static float widl[NT][WID] PLAT_POOL;
+static int16_t widl[NT][WID] PLAT_POOL;
 COLDF void widen(const float *L, const float *R, float *side, uint32_t n, uint32_t m, track_t *t, float k)
 {
-    float *l = widl[m]; uint32_t at = t->wat, j; k *= 0.45f;
-    for (j = 0; j < n; j++) { at = (at + 1u) & (WID - 1u); side[j] = l[(at - 231u) & (WID - 1u)] * k; l[at] = L[j] + R[j]; }
+    int16_t *l = widl[m]; uint32_t at = t->wat, j; k *= 0.45f / 6000.0f;
+    for (j = 0; j < n; j++) { at = (at + 1u) & (WID - 1u); side[j] = (float)l[(at - 231u) & (WID - 1u)] * k; l[at] = q16((L[j] + R[j]) * 6000.0f); }
     t->wat = at;
 }
 static float dec_k(float v) { return fm_exp2f((v - 64.0f) * (1.0f / 21.0f)); }      /* 1/8 .. 8 times */
