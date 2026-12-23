@@ -82,17 +82,18 @@ static const char *const P_NAME[NMACH][12] = {
 static const char *const K_NAME[NPG][4] = {
     {"TONE", "SHAPE", "MOVE", "DIRT"}, {"RESO", "SUB", "GLIDE", "NOISE"},
     {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"RATE", "DEPTH", "WAVE", "TARGET"},
-    {"ECHO", "REPEAT", "SPACE", "PUMP"}, {"MODE", "RATE", "LENGTH", "GATE"}, {"NOTE", "VEL", "LENGTH", "GATE"}, {"SLIDE", "CHANCE", "ROLL", "ROTATE"},
+    {"ECHO", "DELAY", "REVERB", "PUMP"}, {"MODE", "RATE", "LENGTH", "GATE"}, {"NOTE", "VEL", "LENGTH", "GATE"}, {"SLIDE", "CHANCE", "ROLL", "ROTATE"},
     {"TONE", "MOVE", "VARY", "LEVEL"}, {"TEMPO", "SWING", "HUMAN", "PITCH"},
-    {"ROOT", "SCALE", "CHORD", "SNAP"}, {"TRACK", "LEVEL", "PAN", "ACTIVE"}, {"OCTAVE", "HOLD", "SWING", "ACCENT"}, {"PUNCH", "DRIVE", "DECAY", "CRUSH"}, {"TUNE", "LOWCUT", "DRIFT", "WIDTH"}, {"FILTER", "GLUE", "ECHO", "ROOM"}, {"CLICK", "CHANNEL", "GLOW", "START"}, {"SLOT", "CURSOR", "LETTER", "NAME"}};
+    {"ROOT", "SCALE", "CHORD", "SNAP"}, {"TRACK", "LEVEL", "PAN", "ACTIVE"}, {"OCTAVE", "HOLD", "SWING", "ACCENT"}, {"PUNCH", "DRIVE", "DECAY", "CRUSH"}, {"TUNE", "LOWCUT", "DRIFT", "WIDTH"}, {"FILTER", "GLUE", "DELAY", "REVERB"}, {"CLICK", "CHANNEL", "GLOW", "START"}, {"SLOT", "CURSOR", "LETTER", "NAME"}};
 /* the highest value of each knob (small ones are lists: a detent each) */
 #define NAMODE 24
 #define NARATE 7
 enum { LT_TONE, LT_SHAPE, LT_PITCH, LT_LEVEL, LT_MOVE, LT_DIRT, LT_RESO, LT_SUB, LT_NOISE, LT_PUNCH, LT_DRIVE, LT_DECAY, LT_CRUSH, LT_CUT, LT_WIDTH, LT_PAN, LT_ECHO, LT_SPACE, NLT };
+#define KP(pg, k) ((pg) == PG_FX && (k) < 2u ? 1u - (k) : (k))      /* knob to parameter: on FX the first two are kept the other way round */
 static const uint8_t PMAX[NPP][4] = {{127, 127, 127, 127}, {127, 127, 127, 127}, {127, 127, 127, 127}, {7, 127, 3, NLT - 1}, {127, 127, 127, 127}, {NAMODE - 1, NARATE - 1, 3, 127}};
 static const char *const L_RATE[8] = {"4B", "2B", "1B", "1/2", "1/4", "1/8", "/16", "/32"}, *const L_WAVE[4] = {"SIN", "SAW", "SQR", "RND"},
-    *const L_DEST[NLT] = {"TON", "SHA", "PIT", "LEV", "MOV", "DRT", "RES", "SUB", "NOI", "PUN", "DRV", "DEC", "CRU", "LOW", "WID", "PAN", "ECH", "SPC"},
-    *const L_FULL[NLT] = {"TONE", "SHAPE", "PITCH", "LEVEL", "MOVE", "DIRT", "RESO", "SUB", "NOISE", "PUNCH", "DRIVE", "DECAY", "CRUSH", "LOWCUT", "WIDTH", "PAN", "ECHO", "SPACE"}, *const A_MODE[NAMODE] = {"OFF", "UP", "DWN", "U-D", "RND", "D-U", "CON", "DIV", "PED", "PIN", "2X", "SKP", "PLY", "WLK", "CHD", "LOK", "GOA", "TRN", "ACD", "GLP", "DRK", "EBM", "DNB", "HYP"},
+    *const L_DEST[NLT] = {"TON", "SHA", "PIT", "LEV", "MOV", "DRT", "RES", "SUB", "NOI", "PUN", "DRV", "DEC", "CRU", "LOW", "WID", "PAN", "DLY", "REV"},
+    *const L_FULL[NLT] = {"TONE", "SHAPE", "PITCH", "LEVEL", "MOVE", "DIRT", "RESO", "SUB", "NOISE", "PUNCH", "DRIVE", "DECAY", "CRUSH", "LOWCUT", "WIDTH", "PAN", "DELAY", "REVERB"}, *const A_MODE[NAMODE] = {"OFF", "UP", "DWN", "U-D", "RND", "D-U", "CON", "DIV", "PED", "PIN", "2X", "SKP", "PLY", "WLK", "CHD", "LOK", "GOA", "TRN", "ACD", "GLP", "DRK", "EBM", "DNB", "HYP"},
     *const A_NAME[NAMODE] = {"OFF", "UP", "DOWN", "UP DOWN", "RANDOM", "DOWN UP", "CONVERGE", "DIVERGE", "PEDAL LOW", "PEDAL HIGH", "TWICE", "SKIP", "AS PLAYED", "WALK", "CHORDS", "LOCKED RND", "GOA", "TRANCE", "ACID", "GALLOP", "DARK", "EBM", "DRUM N BASS", "HYPER"},
     *const A_RATE[NARATE] = {"1/4", "1/8", "/16", "/32", "8T", "16T", "8D"};
 static const float LFO_BEATS[8] = {16.0f, 8.0f, 4.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f};
@@ -572,7 +573,7 @@ static void midi_in(void)
         if (g.chan) { m = (st & 15u) + 1u - g.chan; if (m >= NT) continue; }
         if (hi == 0x90u && d2) live_on(m, (int32_t)d1, (float)d2 / 127.0f, 0);
         else if (hi == 0x80u || hi == 0x90u) live_off(m, (int32_t)d1);
-        else if (hi == 0xB0u && d1 >= 20u && d1 < 32u) { static const uint8_t PG[3] = {PG_SOUND, PG_ENV, PG_FX}; g.p[m][PG[(d1 - 20u) / 4u]][(d1 - 20u) & 3u] = (uint8_t)d2; }
+        else if (hi == 0xB0u && d1 >= 20u && d1 < 32u) { static const uint8_t PG[3] = {PG_SOUND, PG_ENV, PG_FX}; uint32_t q = PG[(d1 - 20u) / 4u], k = (d1 - 20u) & 3u; g.p[m][q][KP(q, k)] = (uint8_t)d2; }
         else if (hi == 0xB0u && (d1 == 118u || d1 == 119u)) more2[m][d1 - 118u] = (uint8_t)d2;
         else if (hi == 0xB0u && d1 >= 114u && d1 < 118u) { uint32_t q = d1 - 114u; more[m][q] = (uint8_t)(q ? d2 : 40u + d2 * 49u / 128u); }
         else if (hi == 0xB0u && d1 >= 102u && d1 < 114u) { static const uint8_t PG[3] = {PG_EDIT, PG_LFO, PG_ARP}; uint32_t q = PG[(d1 - 102u) / 4u], k = (d1 - 102u) & 3u; g.p[m][q][k] = (uint8_t)(d2 * (PMAX[q][k] + 1u) / 128u); }
@@ -1488,11 +1489,10 @@ static struct {
     float t, lev, lv, cut, beat, hot[4], lane[NT], k[8], x[4], y[4], ph, roll;
     char msg[16]; uint32_t odd; } ui;
 
-/* warm for the low machines, cool for the high ones, none of them loud */
+/* neon on black: saturated and bright, a hue for each machine */
 static uint16_t MCM(uint32_t m)
 {
-    static const uint16_t C[NMACH] = {RGB(226, 78, 56), RGB(120, 255, 30), RGB(226, 134, 62), RGB(208, 92, 112), RGB(200, 190, 164), RGB(178, 122, 92),
-                                      RGB(92, 170, 230), RGB(98, 190, 168), RGB(190, 50, 255), RGB(146, 178, 200), RGB(170, 172, 184), RGB(236, 214, 70), RGB(232, 224, 208), RGB(220, 148, 128), RGB(206, 160, 206), RGB(184, 200, 140)};
+    static const uint16_t C[NMACH] = {RGB(255, 80, 16), RGB(120, 255, 30), RGB(255, 150, 0), RGB(255, 24, 104), RGB(255, 60, 220), RGB(124, 104, 255), RGB(20, 140, 255), RGB(0, 255, 112), RGB(190, 50, 255), RGB(0, 228, 255), RGB(168, 204, 255), RGB(255, 232, 0), RGB(255, 246, 226), RGB(0, 255, 214), RGB(255, 120, 255), RGB(204, 255, 0)};
     return C[m];
 }
 static uint16_t MC(uint32_t t) { return MCM(MACH(t)); }
@@ -1842,7 +1842,7 @@ static int32_t value(uint32_t k)                      /* what knob k holds on th
     if (IS_MORE(ui.page)) return ui.page == PG_MORE2 && !k ? (more[m][MO_TUNE] - 40) * 127 / 48 : *mo(m, ui.page, k);
     if (ui.page == PG_ARP2) return !k ? g.p[m][PG_ARP][2] * 127 / 3 : k == 1u ? arpx[m][1] * 127 : arpx[m][k];
     if (ui.page == PG_ARP && k == 2u) return arpx[m][AX_LEN] * 127 / (NLEN - 1);
-    if (ui.page < NPP) return g.p[m][ui.page][k] * 127 / PMAX[ui.page][k];
+    if (ui.page < NPP) return g.p[m][ui.page][KP(ui.page, k)] * 127 / PMAX[ui.page][k];
     if (IS_SEQ(ui.page)) switch ((ui.page - PG_STEP) * 4u + k) {
         case 0: return s->note[0]; case 1: return s->vel; case 2: return g.len[g.pat][m] * 127 / NS; case 3: return s->len * 127 / 16;
         case 4: return s->slide * 127; case 5: return s->chance; case 6: return s->rep * 127 / 4; case 7: return ui.sel * 127 / (NS - 1);
@@ -2044,19 +2044,42 @@ static void strip(uint16_t c)                      /* the four knobs, along the 
     }
 }
 
-static void pic_scale(void)                  /* an octave from the root: the notes that are in */
+static void pic_scale(void)                  /* a piano's octave, C to C. In the scale: lit; the root: in the machine's colour; the chord's notes: marked; what sounds: white */
 {
     static const char *const N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    int32_t i, o[4], on, held = 0; uint32_t k, c = expand(2, 60 + g.root, o);
-    for (k = 0; k < NV; k++) if (tk[g.trk].v[k].gate) held |= 1 << ((tk[g.trk].v[k].note + 120 - g.root) % 12);
-    if (mono(2)) { c = 1; }
+    static const uint8_t W[8] = {0, 2, 4, 5, 7, 9, 11, 0};
+    enum { X0 = 10, PX = 28, KW = 25, Y0 = 80, MID = 142, END = 192, CUT = 8 };      /* a white key every PX; CUT: what a black one takes of each neighbour */
+    uint16_t me = MC(g.trk), lit = RGB(176, 175, 182), dim = RGB(44, 43, 50);
+    int32_t i, o[4], x, y, a, w, in = 0, held = 0, ch = 0; uint32_t k, c = expand(g.trk, 60 + g.root, o); char b[8];
+    for (k = 0; k < NV; k++) if (tk[g.trk].v[k].gate) held |= 1 << ((tk[g.trk].v[k].note + 120) % 12);
+    if (!g.scale) in = 0xFFF; else for (k = 0; k < SC_N[g.scale]; k++) in |= 1 << ((SC[g.scale][k] + g.root) % 12);
+    if (drum(g.trk)) { c = 0; held = 0; }
+    for (k = 0; k < c; k++) ch |= 1 << (o[k] % 12);
+    /* over it: the chord's notes, or the scale's; and the octave at the right */
+    x = 10; a = 0;
     for (i = 0; i < 12; i++) {
-        const char *n = N[(i + g.root) % 12];
-        on = !g.scale; for (k = 0; k < SC_N[g.scale]; k++) if (SC[g.scale][k] == i) on = 1;
-        cv_rect(i * 20 + 1, on ? 58 : 128, 18, on ? 104 : 34, held >> i & 1 ? C_WHITE : on ? shade(C_UI, i ? 0.62f : 1.0f) : shade(C_UI, 0.16f));
-        for (k = 1; k < c; k++) if ((o[k] - o[0]) % 12 == i) cv_rect(i * 20 + 6, 66, 8, 8, C_WHITE);
-        big(i * 20 + (n[1] ? 3 : 7), 170, n, 2, on ? C_WHITE : shade(C_UI, 0.4f));
+        int32_t n = (i + g.root) % 12, m = c > 1u ? ch : in;
+        if (!(m >> n & 1) || !g.scale && c < 2u) continue;
+        big(x, 57, N[n], 2, i ? held >> n & 1 ? C_WHITE : C_UI : me); x += big_w(N[n], 2) + 8; a = 1;
     }
+    if (!a) big(10, 57, "ALL NOTES", 2, C_UI);
+    txt(b, "OCT "); if (g.chord && mono(g.trk) && !drum(g.trk)) txt(b, "MONO"); else if (ui.oct > 0) { b[4] = '+'; num(ui.oct, b + 5); } else num(ui.oct, b + 4);
+    if (x < 190) big(230 - big_w(b, 2), 57, b, 2, C_WHITE);
+#define KEYC(n) (held >> (n) & 1 ? C_WHITE : (n) == g.root ? me : in >> (n) & 1 ? lit : dim)
+    for (i = 0; i < 8; i++) {
+        int32_t n = W[i], l = i && i != 3 && i != 7, r = i != 2 && i < 6; uint16_t q = KEYC(n);        /* a black key at its left, at its right */
+        x = X0 + i * PX; y = held >> n & 1 ? 3 : 0;
+        cv_rect(x + (l ? CUT : 0), Y0 + y, KW - (l ? CUT : 0) - (r ? CUT : 0), MID - Y0 - y, q); cv_rect(x, MID, KW, END - MID, q);
+        if (!i) { cv_rect(x, Y0 + y, 3, 3, C_BLACK); cv_rect(x, END - 3, 3, 3, C_BLACK); }
+        if (i == 7) { cv_rect(x + KW - 3, Y0 + y, 3, 3, C_BLACK); cv_rect(x + KW - 3, END - 3, 3, 3, C_BLACK); }
+        if (c > 1u && ch >> n & 1) cv_rect(x + 9, 152, 7, 7, C_BLACK);
+        big(x + 8, 170, N[n], 3, in >> n & 1 ? C_BLACK : RGB(104, 103, 112));
+        if (r) {                             /* the black one: a gap, with a key in it only when it is in the scale */
+            n = (n + 1) % 12; a = x + KW - CUT + 3; w = 2 * CUT + PX - KW - 6;
+            if ((in | held) >> n & 1) { cv_rect(a, Y0 + (held >> n & 1 ? 3 : 0), w, MID - Y0 - 3 - (held >> n & 1 ? 3 : 0), held >> n & 1 ? C_WHITE : n == g.root ? me : shade(C_UI, 0.62f)); if (c > 1u && ch >> n & 1) cv_rect(a + w / 2 - 3, MID - 14, 7, 7, C_BLACK); }
+        }
+    }
+#undef KEYC
 }
 static void pic_mix(void)                    /* eight faders, each with its sound moving inside; its name, and ON or OFF under it. OFF has no colour left */
 {
@@ -2113,7 +2136,7 @@ static uint32_t bat_pct(int32_t r)
     for (i = 1; i < 5u; i++) if (r < A[i]) return P[i - 1u] + (uint32_t)((r - A[i - 1u]) * (P[i] - P[i - 1u]) / (A[i] - A[i - 1u]));
     return 100u;
 }
-static void battery(uint32_t now)            /* small, at the right of the tempo. A bolt with USB in */
+static void battery(uint32_t now)            /* standing under BPM. A bolt with USB in */
 {
     static uint8_t low; static const uint8_t BOLT[7] = {0x02, 0x04, 0x0C, 0x1F, 0x06, 0x04, 0x08};
     int32_t v = plat_battery(), r = plat_battery_raw(), i, j; uint32_t q; uint16_t c;
@@ -2121,9 +2144,9 @@ static void battery(uint32_t now)            /* small, at the right of the tempo
     q = bat_pct(r);
     if (v > 3) low = 0; else if (q < 20u) low = 1; else if (q > 25u) low = 0;       /* (once low, a small rise does not take the warning away) */
     c = !low ? C_UI : now / 450u & 1u ? shade(C_HOT, 0.25f) : C_HOT;
-    cv_rect(217, 10, 15, 9, c); cv_rect(232, 13, 2, 3, c); cv_rect(218, 11, 13, 7, C_BLACK);
-    if (v > 3) { for (j = 0; j < 7; j++) for (i = 0; i < 5; i++) if (BOLT[j] >> (4 - i) & 1) cv_rect(222 + i, 11 + j, 1, 1, C_WHITE); return; }
-    i = ((int32_t)q * 11 + 50) / 100; cv_rect(219, 12, i < 2 ? 2 : i, 5, low ? c : C_WHITE);
+    cv_rect(205, 27, 4, 2, c); cv_rect(202, 29, 10, 15, c); cv_rect(203, 30, 8, 13, C_BLACK);
+    if (v > 3) { for (j = 0; j < 7; j++) for (i = 0; i < 5; i++) if (BOLT[j] >> (4 - i) & 1) cv_rect(205 + i, 33 + j, 1, 1, C_WHITE); return; }
+    i = ((int32_t)q * 11 + 50) / 100; if (i < 2) i = 2; cv_rect(204, 42 - i, 6, i, low ? c : C_WHITE);
 }
 static void draw_all(uint32_t now)
 {
@@ -2164,17 +2187,17 @@ static void draw_all(uint32_t now)
         if (hotb) cv_rect(162 - bw, 2, 57 + bw, 23, MC(g.trk));
         big(182 - bw, 6, b, 3, hotb ? C_BLACK : C_WHITE);
         big(189, 11, "BPM", 2, hotb ? C_BLACK : playing && !(tick & 3u) ? C_WHITE : shade(u, 0.8f));
-        if (now - ui.msg_t < 1400u && ui.msg[0]) big(234 - big_w(ui.msg, 2), 29, ui.msg, 2, C_HOT);
+        if (now - ui.msg_t < 1400u && ui.msg[0]) big(197 - big_w(ui.msg, 2), 29, ui.msg, 2, C_HOT);
         else if (IS_SEQ(ui.page)) {          /* pages of 16, the pattern and the step, which set of knobs */
             int32_t len = g.len[g.pat][g.trk], np = (len + PG16 - 1) / PG16, at = tk[g.trk].pos >= 0 ? tk[g.trk].pos / PG16 : -1;
             for (x = 0; x < np; x++) cv_rect(11 + x * 11, 37, 9, 5, x == ui.sel / PG16 ? C_WHITE : x == at ? C_UI : shade(C_UI, 0.35f));
-            num(ui.sel + 1, b); { char t[10]; uint32_t q = txt_n(b); txt(t, b); t[q] = '/'; num(len, t + q + 1u); big(234 - big_w(t, 2), 31, t, 2, C_WHITE); x = 234 - big_w(t, 2) - 20; }
+            num(ui.sel + 1, b); { char t[10]; uint32_t q = txt_n(b); txt(t, b); t[q] = '/'; num(len, t + q + 1u); big(197 - big_w(t, 2), 31, t, 2, C_WHITE); x = 197 - big_w(t, 2) - 16; }
             b[0] = (char)('A' + g.pat); b[1] = 0;
             cv_rect(x - 2, 29, 12, 14, now - ui.vary_t < 260u ? C_WHITE : C_UI); big(x + 1, 31, b, 2, C_BLACK);
-            for (k = 0; k < 3u; k++) cv_rect(105 + (int32_t)k * 7, 37, 5, 5, k == (uint32_t)(ui.page - PG_STEP) ? C_WHITE : shade(C_UI, 0.45f));
+            for (k = 0; k < 3u; k++) cv_rect(103 + (int32_t)k * 6, 37, 4, 5, k == (uint32_t)(ui.page - PG_STEP) ? C_WHITE : shade(C_UI, 0.45f));
             if (now - ui.hint_t < 3600u && ui.hint_t) {       /* on the way in: what holding its buttons does */
                 const char *h = now - ui.hint_t < 1800u ? "HOLD SEQ RANDOM" : "HOLD REC CLEAR";
-                cv_rect(108, 28, 130, 16, C_BLACK); big(234 - big_w(h, 2), 31, h, 2, C_UI);
+                cv_rect(90, 27, 124, 17, C_BLACK); big(212 - big_w(h, 2), 31, h, 2, C_UI);
             }
         } else {
             static const char *const T[NPP] = {0, "HOME 3", "ENV", "LFO", "FX", "ARP"};
@@ -2184,13 +2207,13 @@ static void draw_all(uint32_t now)
                 else { txt(b, "LFO "); txt(b + 4, lfo_name(g.trk, 0)); s = b; }
             }
             if (ui.page == PG_SOUND && ui.hint_h && now - ui.hint_h < 5000u) s = "HOLD GLO";       /* just after the start */
-            big(234 - big_w(s, 2), 29, s, 2, shade(u, 0.85f));
-            if (ui.page == PG_SOUND && s[0] == 'H' && s[4] == ' ') ; else if (ui.page == PG_SOUND) { num(g.preset[g.trk] + 1, b); big(228 - big_w(s, 2) - big_w(b, 2), 29, b, 2, shade(c, 0.4f)); }
+            big(197 - big_w(s, 2), 31, s, 2, shade(u, 0.85f));
+            if (ui.page == PG_SOUND && s[0] == 'H' && s[4] == ' ') ; else if (ui.page == PG_SOUND) { num(g.preset[g.trk] + 1, b); big(191 - big_w(s, 2) - big_w(b, 2), 31, b, 2, shade(c, 0.4f)); }
             for (k = 0; k < NT; k++) cv_rect(11 + (int32_t)k * 9 + (k >= NSY ? 4 : 0), 37, 7, 5, k == g.trk ? C_WHITE : shade(c, 0.3f));
             if (recording) cv_rect(92, 35, 8, 8, C_HOT);
         }
     }
-    battery(now);
+    if (!(ui.page != PG_SAVE && IS_SEQ(ui.page) && ui.hint_t && now - ui.hint_t < 3600u)) battery(now);
     strip(IS_SEQ(ui.page) || (ui.page == PG_SCALE || ui.page == PG_MIX) ? C_UI : c);
 }
 
@@ -2237,7 +2260,7 @@ static void turn(uint32_t k, int32_t d)
     } else if (ui.page == PG_LFO && k == 3u) {       /* (a clap has no pitch, a clap and a hat no body: gone past) */
         int32_t v = g.p[m][PG_LFO][3], q = up ? 1 : -1; v += q; if ((MACH(m) == M_CLAP && v == LT_PITCH) || ((MACH(m) == M_CLAP || MACH(m) == M_HAT) && v == LT_SUB)) v += q;
         g.p[m][PG_LFO][3] = (uint8_t)clamp(v, 0, NLT - 1);
-    } else if (ui.page < NPP) g.p[m][ui.page][k] = (uint8_t)clamp(g.p[m][ui.page][k] + (PMAX[ui.page][k] < 30u ? (up ? 1 : -1) : d * 2), 0, PMAX[ui.page][k]);
+    } else if (ui.page < NPP) g.p[m][ui.page][KP(ui.page, k)] = (uint8_t)clamp(g.p[m][ui.page][KP(ui.page, k)] + (PMAX[ui.page][k] < 30u ? (up ? 1 : -1) : d * 2), 0, PMAX[ui.page][k]);
     else if (IS_SEQ(ui.page)) {
         uint32_t q = (ui.page - PG_STEP) * 4u + k;
         if (q != 2u && q != 7u && q < 10u) { ui.held_used = 1; s->on = 1; }          /* the step under the cursor */

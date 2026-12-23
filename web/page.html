@@ -4,7 +4,7 @@
 <meta name="claude:search" content="Emulador de VITXLIE, un firmware de sintetizador oscuro para el M-VAVE FM-1, sobre el panel completo del equipo. Doce máquinas y cuatro percusiones para techno, trance, psytrance, drum and bass, EBM y post-punk, ocho pistas, escalas y acordes, ocho proyectos, secuenciador de hasta 128 pasos con variaciones al azar, LFO, arpegiador, efectos e intro animada. Fondo negro y un color por máquina.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <style>
-:root{color-scheme:dark;--c:#a8a7ad;--m:#e24e38;--ink:#eeeaf4;--dim:#a49fb0;--line:#2c2636;--panel-lit:var(--m);--panel-lit-ink:#000;--panel-lit-white:var(--m);--panel-lit-black:var(--m)}
+:root{color-scheme:dark;--c:#a8a7ad;--m:#ff5010;--ink:#eeeaf4;--dim:#a49fb0;--line:#2c2636;--panel-lit:var(--m);--panel-lit-ink:#000;--panel-lit-white:var(--m);--panel-lit-black:var(--m)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:#000;color:var(--ink);font:500 17px/1.5 "Barlow Semi Condensed","Arial Narrow",sans-serif;overflow-x:clip}
 main{max-width:1000px;margin:auto;padding:16px 16px 48px}
@@ -33,7 +33,7 @@ h1,h2{line-height:1.05;margin:0;font-weight:700}canvas{image-rendering:pixelated
 <p id="tip">Las perillas se arrastran hacia arriba o hacia abajo, o con la rueda. <b>ALGORITHM</b> cambia de máquina, <b>PRESETS</b> cambia de sonido, <b>SELECT</b> mueve el tempo y <b>KNOB 1 a 4</b> mueven los parámetros de abajo.</p>
 <p>Cada vez que abres VITXLIE suena una canción nueva. Deja oprimido <b>GLO</b> para que salga otra, con otras máquinas y sonidos. Con <b>GLO</b> oprimido, toca <b>REC</b> y todo queda en blanco. Si una te gusta, guárdala en <b>SAVE</b>.</p>
 <p>Hay ocho pistas: cuatro de synth y cuatro de percusión. Para pasar de una a otra, entra a <b>SEQ</b> y gira <b>ALGORITHM</b>, o abre el mixer con <b>EDIT</b>. <b>HOME</b> muestra la máquina que estás usando, y con cada toque abre cuatro parámetros más.</p>
-<p><b>SEL</b> abre las escalas y acordes. <b>EDIT</b> abre el <b>mixer</b>. <b>SAVE</b> abre tus proyectos: oprímelo otra vez para guardar.</p>
+<p><b>SEL</b> abre las escalas y acordes, sobre un piano: el color marca la raíz, lo claro está en la escala y el punto negro es parte del acorde. <b>EDIT</b> abre el <b>mixer</b>. <b>SAVE</b> abre tus proyectos: oprímelo otra vez para guardar.</p>
 <p><b>SEQ</b> entra y sale de la secuencia. Si lo dejas oprimido adentro, van saliendo variaciones: suéltalo cuando te guste una. Con <b>SEL</b> oprimido regresa la original. Para alargar la secuencia de esa máquina, gira <b>KNOB 3</b> (LENGTH), de 3 a 128 pasos, igual que en el arpegio.</p>
 <p><b>ARP</b>: elige un MODE, mantén varias teclas y sube LENGTH. Oprímelo otra vez para su segunda ventana, donde HOLD lo deja sonando solo.</p>
 <p>Para grabar, entra a SEQ, oprime <b>REC</b> y toca.</p>
@@ -50,10 +50,10 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <dt>SEL</dt><dd>ROOT, SCALE, CHORD y SNAP (la secuencia también sigue la escala). CHORD funciona en HYPER, COLD y METAL.</dd>
 <dt>EDIT</dt><dd>El mixer</dd>
 <dt>ENV</dt><dd>ATTACK, DECAY, SUSTAIN, RELEASE</dd>
-<dt>LFO</dt><dd>RATE, DEPTH, WAVE, TARGET, 18 destinos: TONE, SHAPE, PITCH, LEVEL, MOVE, DIRT, RESO, SUB, NOISE, PUNCH, DRIVE, DECAY, CRUSH, LOWCUT, WIDTH, PAN, ECHO y SPACE (en percusión, LOFI y BODY en vez de RESO y SUB). Si DEPTH está en cero, no se oye</dd>
-<dt>FX</dt><dd>ECHO, REPEAT, SPACE, PUMP</dd>
+<dt>LFO</dt><dd>RATE, DEPTH, WAVE, TARGET, 18 destinos: TONE, SHAPE, PITCH, LEVEL, MOVE, DIRT, RESO, SUB, NOISE, PUNCH, DRIVE, DECAY, CRUSH, LOWCUT, WIDTH, PAN, DELAY y REVERB (en percusión, LOFI y BODY en vez de RESO y SUB). Si DEPTH está en cero, no se oye</dd>
+<dt>FX</dt><dd>ECHO (cuántas veces repite), DELAY (cuánto suena), REVERB, PUMP (baja con el bombo)</dd>
 <dt>ARP</dt><dd>MODE, RATE, LENGTH, GATE. Segundo toque: OCTAVE, HOLD, SWING, ACCENT</dd>
-<dt>GLO</dt><dd>TEMPO, SWING, HUMAN (toque menos exacto), PITCH (sube o baja toda la canción por semitonos). Segundo toque: FILTER (a la izquierda oscurece, a la derecha adelgaza), GLUE (compresor de toda la mezcla), ECHO (tiempo del eco), ROOM (largo de la reverb). Tercer toque: CLICK (metrónomo), CHANNEL, GLOW (brillo de las gráficas), START (al prender: RND canción nueva, NEW en blanco, LAST tu último proyecto). Oprimido: canción nueva. Con REC: borra todas las secuencias</dd>
+<dt>GLO</dt><dd>TEMPO, SWING, HUMAN (toque menos exacto), PITCH (sube o baja toda la canción por semitonos). Segundo toque: FILTER (a la izquierda oscurece, a la derecha adelgaza), GLUE (compresor de toda la mezcla), DELAY (tiempo del delay), REVERB (largo de la reverb). Tercer toque: CLICK (metrónomo), CHANNEL, GLOW (brillo de las gráficas), START (al prender: RND canción nueva, NEW en blanco, LAST tu último proyecto). Oprimido: canción nueva. Con REC: borra todas las secuencias</dd>
 <dt>SAVE</dt><dd>Tus ocho proyectos. Aquí quedan en este navegador</dd></dl></div>
 <div><h2>Ventana SEQ</h2><dl>
 <dt>SEQ</dt><dd>Un toque sale. Oprimido, crea secuencias al azar</dd>
@@ -97,7 +97,7 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <script>
 {
 const $=i=>document.getElementById(i),B64="/*WASM*/",KEY='vitxlie4';
-$('mq').innerHTML=[['REESE','#e24e38','Bajo desafinado con sub. Drum and bass'],['ACID','#78ff1e','Línea con resonancia. Techno, acid'],['PSY','#e2863e','Bajo corto y redondo. Psytrance'],['EBM','#d05c70','Bajo digital, seco y con golpe. EBM'],['PUNK','#c8bea4','Bajo de cuerda con chorus. Post-punk'],['RUMBLE','#b27a5c','Sub con retumbe. Techno'],['HYPER','#5caae6','Siete sierras por nota. Trance'],['STAB','#62bea8','Un acorde por tecla, delgado. Dub techno, rave'],['HOOVER','#be32ff','Lead que sube girando. Rave, drum and bass'],['COLD','#92b2c8','Coro frío. Darkwave, post-punk, trance'],['METAL','#aaacb8','FM metálico. Techno industrial, EBM'],['ZAP','#ecd646','Láser que cae sobre la nota. Psytrance'],['KICK','#e8e0d0','Bombo. PUMP lo sigue'],['SNARE','#dc9480','Redoblante'],['CLAP','#cea0ce','Palmas'],['HAT','#b8c88c','Hi-hat. Con MOVE, los golpes fuertes se abren']].map(([n,c,t])=>`<dt style="color:${c}">${n}</dt><dd>${t}</dd>`).join('');
+$('mq').innerHTML=[['REESE','#ff5010','Bajo desafinado con sub. Drum and bass'],['ACID','#78ff1e','Línea con resonancia. Techno, acid'],['PSY','#ff9600','Bajo corto y redondo. Psytrance'],['EBM','#ff1868','Bajo digital, seco y con golpe. EBM'],['PUNK','#ff3cdc','Bajo de cuerda con chorus. Post-punk'],['RUMBLE','#7c68ff','Sub con retumbe. Techno'],['HYPER','#148cff','Siete sierras por nota. Trance'],['STAB','#00ff70','Un acorde por tecla, delgado. Dub techno, rave'],['HOOVER','#be32ff','Lead que sube girando. Rave, drum and bass'],['COLD','#00e4ff','Coro frío. Darkwave, post-punk, trance'],['METAL','#a8ccff','FM metálico. Techno industrial, EBM'],['ZAP','#ffe800','Láser que cae sobre la nota. Psytrance'],['KICK','#fff6e2','Bombo. PUMP lo sigue'],['SNARE','#00ffd6','Redoblante'],['CLAP','#ff78ff','Palmas'],['HAT','#ccff00','Hi-hat. Con MOVE, los golpes fuertes se abren']].map(([n,c,t])=>`<dt style="color:${c}">${n}</dt><dd>${t}</dd>`).join('');
 const P=fm1Panel($('panel')),lcd=$('lcd').getContext('2d'),big=$('big').getContext('2d'),img=lcd.createImageData(240,240);
 let e,ac,saves=0,last=-1,vol=2900;
 const audio=()=>{
