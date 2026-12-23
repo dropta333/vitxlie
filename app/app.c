@@ -36,7 +36,9 @@ static song_t g;
 static step_t sq[NPAT][NT][NS] PLAT_POOL;
 static uint8_t pan[NT];                      /* 0 left, 64 the middle, 127 right (stored after the list's bits: the projects saved before it have none) */
 /* the sound's second and third pages: TUNE (64: as played, a semitone each), PUNCH, LOWCUT, DRIFT; then DRIVE, DECAY (64: as the envelope says), CRUSH, WIDTH; and each machine's as it was left. Kept after the arpeggiator's in a project */
-static void txt(char *d, const char *s) { while ((*d++ = *s++)) ; }      /* (the chip's library has no strcpy) */
+static uint32_t txt_n(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }
+static void txt_to(char *d, const char *s, uint32_t n) { while (n && *s) { *d++ = *s++; n--; } while (n--) *d++ = 0; }
+static void txt(char *d, const char *s) { while ((*d++ = *s++)) ; }      /* (the chip's library has no string functions) */
 enum { MO_TUNE, MO_PUNCH, MO_CUT, MO_DRIFT };
 enum { M2_DRIVE, M2_DECAY, M2_CRUSH, M2_WIDTH };
 static uint8_t more[NT][4], morem[NMACH][4], more2[NT][4], morem2[NMACH][4];
@@ -1790,7 +1792,7 @@ static void value_text(uint32_t k, char *b)
 {
     const step_t *s = cur();
     uint32_t v = ui.page < NPP ? g.p[g.trk][ui.page][k] : 0;
-    if (ui.page == PG_SCALE) { if (k == 0) { note_text(g.root + 12, b); b[strlen(b) - 1u] = 0; } else txt(b, k == 1u ? SC_SHORT[g.scale] : k == 2u ? CH_NAME[g.chord] : g.snap ? "ON" : "OFF"); }
+    if (ui.page == PG_SCALE) { if (k == 0) { note_text(g.root + 12, b); b[txt_n(b) - 1u] = 0; } else txt(b, k == 1u ? SC_SHORT[g.scale] : k == 2u ? CH_NAME[g.chord] : g.snap ? "ON" : "OFF"); }
     else if (ui.page == PG_MIX) {
         int32_t q = (int32_t)pan[g.trk] - 64;
         if (k == 0) num((int32_t)g.trk + 1, b); else if (k == 1u) num(g.level[g.trk], b); else if (k == 3u) txt(b, g.mute[g.trk] ? "ON" : "OFF");
@@ -1983,7 +1985,7 @@ static void pic_mix(void)                    /* eight faders, each with its soun
         for (i = 0; (int32_t)i < l; i += 4) cv_rect(x + 9, 153 - (int32_t)i, 10, 3, c);
         cv_rect(x + 4, 154 - h, 20, 4, g.mute[t] ? c : C_WHITE);
         cv_rect(x + 3, 163, 22, 2, shade(c, 0.35f)); cv_rect(x + 3 + pan[t] * 19 / 127, 161, 3, 6, g.mute[t] ? c : C_WHITE);
-        if (g.mute[t]) txt(b, "OFF"); else { strncpy(b, M_NAME[MACH(t)], 3); b[3] = 0; }
+        if (g.mute[t]) txt(b, "OFF"); else { txt_to(b, M_NAME[MACH(t)], 3); b[3] = 0; }
         big(x + (28 - big_w(b, 2)) / 2, 175, b, 2, g.mute[t] ? C_HOT : c);
     }
 }
@@ -2060,7 +2062,7 @@ static void draw_all(uint32_t now)
         else if (IS_SEQ(ui.page)) {          /* pages of 16, the pattern and the step, which set of knobs */
             int32_t len = g.len[g.pat][g.trk], np = (len + PG16 - 1) / PG16, at = tk[g.trk].pos >= 0 ? tk[g.trk].pos / PG16 : -1;
             for (x = 0; x < np; x++) cv_rect(11 + x * 13, 37, 11, 5, x == ui.sel / PG16 ? C_WHITE : x == at ? C_UI : shade(C_UI, 0.35f));
-            num(ui.sel + 1, b); { char t[10]; uint32_t q = strlen(b); txt(t, b); t[q] = '/'; num(len, t + q + 1u); big(230 - big_w(t, 2), 31, t, 2, C_WHITE); x = 230 - big_w(t, 2) - 20; }
+            num(ui.sel + 1, b); { char t[10]; uint32_t q = txt_n(b); txt(t, b); t[q] = '/'; num(len, t + q + 1u); big(230 - big_w(t, 2), 31, t, 2, C_WHITE); x = 230 - big_w(t, 2) - 20; }
             b[0] = (char)('A' + g.pat); b[1] = 0;
             cv_rect(x - 2, 29, 12, 14, now - ui.vary_t < 260u ? C_WHITE : C_UI); big(x + 1, 31, b, 2, C_BLACK);
             for (k = 0; k < 3u; k++) cv_rect(118 + (int32_t)k * 7, 37, 5, 5, k == (uint32_t)(ui.page - PG_STEP) ? C_WHITE : shade(C_UI, 0.45f));
@@ -2082,7 +2084,7 @@ static void draw_all(uint32_t now)
 }
 
 static void hot(uint32_t k) { ui.hot_t[k] = plat_ms(); }
-void app_say(const char *a, const char *b) { (void)b; strncpy(ui.msg, a, sizeof ui.msg - 1u); ui.msg[sizeof ui.msg - 1u] = 0; ui.msg_t = plat_ms(); }
+void app_say(const char *a, const char *b) { (void)b; txt_to(ui.msg, a, sizeof ui.msg - 1u); ui.msg[sizeof ui.msg - 1u] = 0; ui.msg_t = plat_ms(); }
 static void all_off(void) { uint32_t i; if (arp.count && arpx[arp.m][AX_HOLD]) { arp.down = 0; if (arp.m == g.trk) return; } else arp_stop(); for (i = 0; i < NV; i++) tk[g.trk].v[i].gate = 0; }      /* (an arpeggio on HOLD goes on) */
 static void go(uint32_t page);
 static void intro_start(void) { ui.intro = 1; ui.intro_t = plat_ms(); }
@@ -2109,8 +2111,8 @@ static void turn(uint32_t k, int32_t d)
         else if (k == 1) ui.cursor = (uint8_t)clamp(ui.cursor + (up ? 1 : -1), 0, 7);
         else if (k == 2) {
             static const char AB[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"; int32_t j = 0, L = (int32_t)sizeof AB - 1;
-            for (i = (uint32_t)strlen(g.name); i <= ui.cursor; i++) g.name[i] = ' ';
-            if (i > strlen(g.name)) g.name[i] = 0;
+            for (i = (uint32_t)txt_n(g.name); i <= ui.cursor; i++) g.name[i] = ' ';
+            if (i > txt_n(g.name)) g.name[i] = 0;
             g.name[8] = 0;
             while (j < L && AB[j] != g.name[ui.cursor]) j++;
             g.name[ui.cursor] = AB[(j + (up ? 1 : L - 1)) % L]; unsaved = 1;
