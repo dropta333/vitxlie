@@ -1,0 +1,16 @@
+name = "VITXLIE"
+id_prefix = "FM-1_77"
+usb_manufacturer = "Dropta"
+usb_product = "VITXLIE FM-1"
+o2 = []
+words = "words.tsv"
+tagline = "a dark synth for the FM-1"
+repo = "https://github.com/dropta333/vitxlie"
+licence = "MPL-2.0"
+credits = "Built on fm1-base by Charles Vestal and felucca-bsp by Leo Kuroshita."
+cpu2 = true                 # half the tracks on the second core
+cpu2_fallback = true        # and on one core, by itself, on an FM-1 whose second core fails
+cpu2_stack = 4096
+author = "Dropta"
+description = "A dark electronic synth and sequencer: twelve synths and four drums on eight tracks, a new song at every start, scales, chords, an arpeggiator, a mixer and eight projects."
+tags = ["synth", "sequencer"]

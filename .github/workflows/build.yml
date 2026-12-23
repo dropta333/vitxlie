@@ -1,0 +1,38 @@
+name: VITXLIE para el FM-1
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          path: vitxlie
+          persist-credentials: false
+      - name: fm1-base, en la version probada
+        run: |
+          git clone -q https://github.com/charlesvestal/fm1-base.git base
+          git -C base checkout -q f5a9d4f89765a285c2d32b9acdf99bae33dc76ec
+          git -C base submodule update --init --recursive
+          cp -r vitxlie/app base/vitxlie
+      - name: Compilador de JieLi (verificado por SHA-256)
+        run: base/tools/setup_toolchain.sh --only jieli,ac79-sdk,uv,python
+      - name: Compilar
+        run: |
+          set -o pipefail
+          cd base
+          .venv/bin/python tools/build.py vitxlie 2>&1 | tee ../compilacion.txt
+          mkdir -p ../salida && cp vitxlie/build/*.fwsc ../salida/
+          cd ../salida && sha256sum *.fwsc | tee SHA256.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        if: always()
+        with:
+          name: VITXLIE-FM1
+          path: |
+            salida/
+            compilacion.txt

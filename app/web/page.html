@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VITXLIE, prototipo tocable</title>
+<meta name="claude:search" content="Emulador de VITXLIE, un firmware de sintetizador oscuro para el M-VAVE FM-1, sobre el panel completo del equipo. Doce máquinas y cuatro percusiones para techno, trance, psytrance, drum and bass, EBM y post-punk, ocho pistas, escalas y acordes, ocho proyectos, secuenciador de hasta 128 pasos con variaciones al azar, LFO, arpegiador, efectos e intro animada. Fondo negro y un color por máquina.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--c:#a8a7ad;--m:#e24e38;--ink:#eeeaf4;--dim:#a49fb0;--line:#2c2636;--panel-lit:var(--m);--panel-lit-ink:#000;--panel-lit-white:var(--m);--panel-lit-black:var(--m)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#000;color:var(--ink);font:500 17px/1.5 "Barlow Semi Condensed","Arial Narrow",sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:auto;padding:16px 16px 48px}
+button{font:inherit;font-weight:600;color:#000;background:var(--c);border:0;min-height:44px;padding:0 18px;cursor:pointer}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+h1,h2{line-height:1.05;margin:0;font-weight:700}canvas{image-rendering:pixelated;display:block;background:#000}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<style>
+#dev{position:relative;user-select:none;-webkit-user-select:none}
+#panel{display:block;width:100%;height:auto;pointer-events:none}
+#lcd{position:absolute;left:31.8%;top:9.6875%;width:20%;height:31.25%}
+.hit{position:absolute;cursor:pointer;touch-action:none;border-radius:8px}.hit.kn{cursor:ns-resize}
+.held .btnface{stroke:#fff;stroke-width:3}.held .keyface{opacity:.65}
+</style>
+<section id="dev" aria-label="Panel del FM-1 con VITXLIE"><svg id="panel" viewBox="0 0 1000 640" aria-hidden="true"></svg><canvas id="lcd" width="240" height="240" aria-label="Pantalla"></canvas><div id="hits"></div></section>
+<style>
+#row{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:20px 32px;margin-top:20px;align-items:start}
+#big{width:100%;aspect-ratio:1;border:1px solid var(--line)}
+#row h1{font-size:34px;margin-bottom:10px}#row p{margin:0 0 12px;max-width:58ch}#row b{color:var(--c)}#acts{display:flex;gap:10px;flex-wrap:wrap}
+#acts button+button{background:none;color:var(--ink);box-shadow:inset 0 0 0 2px var(--c)}
+@media(max-width:640px){#row{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="row"><canvas id="big" width="240" height="240" aria-hidden="true"></canvas><div>
+<h1>Dale a PLAY y gira</h1>
+<p id="tip">Las perillas se arrastran hacia arriba o hacia abajo, o con la rueda. <b>ALGORITHM</b> cambia de máquina, <b>PRESETS</b> cambia de sonido, <b>SELECT</b> mueve el tempo y <b>KNOB 1 a 4</b> mueven los parámetros de abajo.</p>
+<p>Cada vez que abres VITXLIE suena una canción nueva. Deja oprimido <b>GLO</b> para que salga otra, con otras máquinas y sonidos. Con <b>GLO</b> oprimido, toca <b>REC</b> y todo queda en blanco. Si una te gusta, guárdala en <b>SAVE</b>.</p>
+<p>Hay ocho pistas: cuatro de synth y cuatro de percusión. Para pasar de una a otra, entra a <b>SEQ</b> y gira <b>ALGORITHM</b>, o usa el mixer. <b>HOME</b> muestra la máquina que estás usando, y con cada toque abre cuatro parámetros más.</p>
+<p><b>SEL</b> abre las escalas y acordes, y si lo oprimes otra vez, el <b>mixer</b>. <b>SAVE</b> abre tus proyectos: oprímelo otra vez para guardar.</p>
+<p><b>SEQ</b> entra y sale de la secuencia. Si lo dejas oprimido adentro, van saliendo variaciones: suéltalo cuando te guste una. Con <b>SEL</b> oprimido regresa la original. Para alargar la secuencia, ahí mismo oprime <b>SEL</b> dos veces y gira <b>KNOB 1</b> (STEPS).</p>
+<p><b>ARP</b>: elige un MODE, mantén varias teclas y sube LENGTH. Oprímelo otra vez para su segunda ventana, donde HOLD lo deja sonando solo.</p>
+<p>Para grabar, entra a SEQ, oprime <b>REC</b> y toca.</p>
+<div id="acts"><button id="play">PLAY / STOP</button><button id="new" class="alt">Canción nueva</button><button id="blank" class="alt">Todo en blanco</button><button id="intro">Ver la intro</button></div></div></section>
+<style>
+#doc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 40px;margin-top:44px;border-top:4px solid var(--c);padding-top:28px}
+#doc h2{font-size:30px;margin-bottom:12px}
+dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16px;margin:0}dt{font-weight:700;color:var(--c)}dd{margin:0}
+@media(max-width:640px){#doc{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="doc">
+<div><h2>Botones</h2><dl>
+<dt>HOME</dt><dd>El sonido: TONE, SHAPE, MOVE, DIRT. Segundo toque: PUNCH (golpe), DRIVE (saturación), DECAY (nota más corta o más larga), CRUSH (sonido roto, digital). Tercer toque: TUNE (afinación), LOWCUT (quita graves), DRIFT (desafina un poco cada nota), WIDTH (ancho estéreo)</dd>
+<dt>SEL</dt><dd>ROOT, SCALE, CHORD y SNAP (la secuencia también sigue la escala). CHORD funciona en HYPER, COLD y METAL. Segundo toque: el mixer</dd>
+<dt>EDIT</dt><dd>RESO, SUB, GLIDE, NOISE</dd>
+<dt>ENV</dt><dd>ATTACK, DECAY, SUSTAIN, RELEASE</dd>
+<dt>LFO</dt><dd>RATE, DEPTH, WAVE, TARGET (tono, forma, afinación o nivel)</dd>
+<dt>FX</dt><dd>ECHO, REPEAT, SPACE, PUMP</dd>
+<dt>ARP</dt><dd>MODE, RATE, LENGTH, GATE. Segundo toque: OCTAVE, HOLD, SWING, ACCENT</dd>
+<dt>GLO</dt><dd>TEMPO, SWING, SHIFT, CHANNEL. Oprimido: canción nueva. Con REC: borra todas las secuencias</dd>
+<dt>SAVE</dt><dd>Tus ocho proyectos. Aquí quedan en este navegador</dd></dl></div>
+<div><h2>Ventana SEQ</h2><dl>
+<dt>SEQ</dt><dd>Un toque sale. Oprimido, crea secuencias al azar</dd>
+<dt>REC</dt><dd>Un toque graba. Oprimido, borra toda la secuencia de esa pista. Para borrar todas, GLO oprimido y REC</dd>
+<dt>SEL</dt><dd>Un toque cambia las perillas. Oprimido, vuelve a la original o recupera lo que borraste</dd>
+<dt>ALGORITHM</dt><dd>Cambia de pista</dd>
+<dt>Teclas blancas</dt><dd>16 pasos a la vez. Toca para prender o apagar</dd>
+<dt>OCT- y OCT+</dt><dd>Los 16 pasos anteriores o siguientes</dd>
+<dt>Negras 1 a 8</dt><dd>Silencian cada pista</dd>
+<dt>Negra 9</dt><dd>Deja sola la pista que ves</dd>
+<dt>SELECT</dt><dd>Mueve el cursor de paso</dd>
+<dt>PRESETS</dt><dd>Cambia de patrón: A, B, C o D (D está vacío)</dd>
+<dt>Perillas 1</dt><dd>NOTE, VEL, LENGTH, SLIDE</dd>
+<dt>Perillas 2</dt><dd>CHANCE, ROLL, y TONE y MOVE solo para ese paso</dd>
+<dt>Perillas 3</dt><dd>STEPS (1 a 128), ROTATE, VARY (cuánto cambia al azar), LEVEL</dd></dl></div>
+<div><h2>En el MIXER (SEL dos veces)</h2><dl>
+<dt>Blancas 1 a 8</dt><dd>Silencian o activan cada pista</dd>
+<dt>Blancas 9 a 16</dt><dd>Dejan sonando solo esa pista. Otra vez, vuelven todas</dd>
+<dt>KNOB 1</dt><dd>Elige la pista (también ALGORITHM)</dd>
+<dt>KNOB 2 y 3</dt><dd>Volumen y paneo</dd>
+<dt>KNOB 4</dt><dd>Silencia la pista elegida</dd></dl></div>
+<div><h2>Ventana de proyectos</h2><dl>
+<dt>KNOB 1</dt><dd>Elige proyecto. También con las teclas blancas 1 a 8</dd>
+<dt>SAVE</dt><dd>Guarda ahí</dd>
+<dt>SEL</dt><dd>Carga ese proyecto. Si está vacío, empieza uno nuevo</dd>
+<dt>REC</dt><dd>Lo borra. Hay que oprimir dos veces</dd>
+<dt>KNOB 2 y 3</dt><dd>Escriben el nombre, letra por letra</dd>
+<dt>KNOB 4</dt><dd>Pone un nombre al azar</dd></dl></div>
+<div><h2>Las 16 máquinas</h2><dl id="mq"></dl></div>
+<div><h2>Modos del arpegio</h2><dl>
+<dt>Orden</dt><dd>UP, DWN, U-D, D-U, CON (de afuera hacia adentro), DIV (al revés), PLY (como las tocaste)</dd>
+<dt>Con ancla</dt><dd>PED repite la más grave entre nota y nota, PIN la más aguda, 2X toca cada una dos veces, SKP salta</dd>
+<dt>Azar</dt><dd>RND siempre distinto, LOK una frase al azar que se repite, WLK camina</dd>
+<dt>Acordes</dt><dd>CHD, todas a la vez (HYPER, COLD y METAL)</dd>
+<dt>Frases</dt><dd>GOA, TRN, ACD, GLP, DRK, EBM, DNB y HYP, con ritmo, silencios y acentos propios</dd></dl></div>
+<div><h2>Por MIDI</h2><dl><dt>CHANNEL</dt><dd>En ALL toca la pista visible. Con un número, ocho canales seguidos tocan las ocho pistas</dd><dt>CC 20 a 31</dt><dd>HOME, ENV y FX, en orden</dd><dt>CC 102 a 113</dt><dd>EDIT, LFO y ARP, en orden</dd><dt>CC 114 a 117</dt><dd>TUNE, PUNCH, LOWCUT, DRIFT</dd><dt>CC 118 y 119</dt><dd>DRIVE y DECAY</dd></dl></div>
+</section></main>
+<script>
+/*PANEL*/
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),B64="/*WASM*/",KEY='vitxlie4';
+$('mq').innerHTML=[['REESE','#e24e38','Bajo desafinado con sub. Drum and bass'],['ACID','#78ff1e','Línea con resonancia. Techno, acid'],['PSY','#e2863e','Bajo corto y redondo. Psytrance'],['EBM','#d05c70','Bajo digital, seco y con golpe. EBM'],['PUNK','#c8bea4','Bajo de cuerda con chorus. Post-punk'],['RUMBLE','#b27a5c','Sub con retumbe. Techno'],['HYPER','#5caae6','Siete sierras por nota. Trance'],['STAB','#62bea8','Un acorde por tecla, delgado. Dub techno, rave'],['HOOVER','#be32ff','Lead que sube girando. Rave, drum and bass'],['COLD','#92b2c8','Coro frío. Darkwave, post-punk, trance'],['METAL','#aaacb8','FM metálico. Techno industrial, EBM'],['ZAP','#ecd646','Láser que cae sobre la nota. Psytrance'],['KICK','#e8e0d0','Bombo. PUMP lo sigue'],['SNARE','#dc9480','Redoblante'],['CLAP','#cea0ce','Palmas'],['HAT','#b8c88c','Hi-hat. Con MOVE, los golpes fuertes se abren']].map(([n,c,t])=>`<dt style="color:${c}">${n}</dt><dd>${t}</dd>`).join('');
+const P=fm1Panel($('panel')),lcd=$('lcd').getContext('2d'),big=$('big').getContext('2d'),img=lcd.createImageData(240,240);
+let e,ac,saves=0,last=-1,vol=2900;
+const audio=()=>{
+  if(!e)return;
+  if(ac){if(ac.state!=='running')ac.resume();return}
+  ac=new (window.AudioContext||webkitAudioContext)({sampleRate:44100});
+  const n=ac.createScriptProcessor(1024,0,2);window._n=n;
+  n.onaudioprocess=v=>{const f=new Float32Array(e.memory.buffer,e.w_render(1024),2048),L=v.outputBuffer.getChannelData(0),R=v.outputBuffer.getChannelData(1);for(let i=0;i<1024;i++){L[i]=f[2*i];R[i]=f[2*i+1]}};
+  n.connect(ac.destination);ac.resume();
+};
+const hit=(c,name,cls)=>{const b=c.g.getBBox(),d=document.createElement('div');d.className='hit '+cls;d.tabIndex=0;d.setAttribute('role','button');d.setAttribute('aria-label',name);
+  Object.assign(d.style,{left:b.x/10+'%',top:b.y/6.4+'%',width:b.width/10+'%',height:b.height/6.4+'%'});$('hits').append(d);return d};
+const spin=(k,a)=>{k.angle+=a;k.ind.setAttribute('transform',`rotate(${k.angle} ${k.x} ${k.y})`)};
+for(const k of Object.values(P.knobs)){
+  const d=hit(k,k.name+', flechas para girar','kn'),slow=k.role===1||k.role===2;
+  const go=n=>{if(!e||!n)return;audio();if(k.role==='master'){const o=vol;vol=Math.max(0,Math.min(4096,vol+n*82));e.w_vol(vol);spin(k,(vol-o)/4096*270)}else{if(slow)n=Math.sign(n);spin(k,n*(slow?30:12));e.w_enc(k.role,n)}};
+  let y=null,acc=0;
+  d.onpointerdown=v=>{d.setPointerCapture(v.pointerId);y=v.clientY;acc=0};
+  d.onpointermove=v=>{if(y===null)return;acc+=(y-v.clientY)/(slow?26:5);y=v.clientY;const n=Math.trunc(acc);if(n){acc-=n;go(n)}};
+  d.onpointerup=d.onpointercancel=()=>y=null;
+  let wt=0;d.addEventListener('wheel',v=>{v.preventDefault();const t=Date.now();if(slow&&t-wt<160)return;wt=t;go(v.deltaY<0?1:-1)},{passive:false});
+  d.onkeydown=v=>{const n={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[v.key];if(n){v.preventDefault();v.stopPropagation();go(n)}};
+}
+spin(P.knobs.MASTER,(vol/4096-.5)*270);
+const hold=(d,g,f)=>{const s=on=>{if(!e)return;if(on)audio();g.classList.toggle('held',on);f(on?1:0)};let dn=0;
+  d.onpointerdown=v=>{d.setPointerCapture(v.pointerId);dn=1;s(true)};d.onpointerup=d.onpointercancel=()=>{if(dn){dn=0;s(false)}};
+  d.onkeydown=v=>{if((v.key==='Enter'||v.key===' ')&&!v.repeat){v.preventDefault();v.stopPropagation();s(true)}};d.onkeyup=v=>{if(v.key==='Enter'||v.key===' '){v.stopPropagation();s(false)}}};
+P.buttons.forEach(b=>hold(hit(b,b.name,'bt'),b.g,on=>e.w_btn(b.bit,on)));
+const key=(k,on)=>{P.keys[k].g.classList.toggle('held',!!on);e.w_key(k,on)};
+[...PANEL_BLACK_K,...PANEL_WHITE_K].forEach(k=>hold(hit(P.keys[k],P.keys[k].name,'ky'),P.keys[k].g,on=>e.w_key(k,on)));
+const tap=b=>{if(!e)return;audio();e.w_btn(b,1);e.w_btn(b,0)};
+$('play').onclick=()=>tap(10);$('new').onclick=()=>{if(!e)return;audio();e.w_btn(5,1);setTimeout(()=>e.w_btn(5,0),800)};$('blank').onclick=()=>{if(!e)return;audio();e.w_btn(5,1);e.w_btn(11,1);setTimeout(()=>{e.w_btn(11,0);e.w_btn(5,0)},80)};$('intro').onclick=()=>{if(e)e.w_intro()};
+const map={};[...'zsxdcvgbhnjmq2w3er5t6y7ui'].forEach((c,i)=>map[c]=i);
+addEventListener('keydown',v=>{if(!e||v.repeat||v.ctrlKey||v.metaKey||v.altKey)return;const k=map[v.key.toLowerCase()];if(k!==undefined){audio();key(k,1)}else if(v.code==='Space'&&v.target.tagName!=='BUTTON'){v.preventDefault();tap(10)}});
+addEventListener('keyup',v=>{const k=map[v.key.toLowerCase()];if(e&&k!==undefined)key(k,0)});
+addEventListener('blur',()=>{if(e)for(let k=0;k<27;k++)key(k,0)});
+const had=[];
+const store=()=>{                            // each project that changed, and which one is being played
+  try{localStorage.setItem(KEY,e.w_last(0,0));
+    for(let i=0;i<8;i++){const m=new Uint8Array(e.memory.buffer,e.w_flash()+i*32768,32768);
+      if(m[3]===255){if(had[i]){localStorage.removeItem(KEY+'_'+i);had[i]=''}continue}
+      let s='';for(let j=0;j<32768;j+=4096)s+=String.fromCharCode(...m.subarray(j,j+4096));s=btoa(s);if(s!==had[i]){localStorage.setItem(KEY+'_'+i,s);had[i]=s}}
+  }catch(_){$('tip').textContent='Este navegador no dejó guardar el proyecto. Revisa que no estés en modo incógnito.'}
+};
+const draw=t=>{
+  requestAnimationFrame(draw);e.w_frame(1000+t|0);
+  const p=new Uint16Array(e.memory.buffer,e.w_fb(),57600),d=img.data;
+  for(let i=0,j=0;i<57600;i++,j+=4){const v=p[i];d[j]=(v>>11)*255/31;d[j+1]=(v>>5&63)*255/63;d[j+2]=(v&31)*255/31;d[j+3]=255}
+  lcd.putImageData(img,0,0);big.putImageData(img,0,0);
+  P.lights(e.w_ledb(),e.w_ledk());
+  const m=e.w_color();if(m!==last){last=m;document.documentElement.style.setProperty('--m','#'+m.toString(16).padStart(6,'0'))}
+  if(e.w_saves()!==saves){saves=e.w_saves();store()}
+};
+WebAssembly.instantiate(Uint8Array.from(atob(B64),c=>c.charCodeAt(0)),{}).then(r=>{
+  e=r.instance.exports;
+  e.w_blank();
+  try{
+    const u=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));let any=0;
+    for(let i=0;i<8;i++){const s=localStorage.getItem(KEY+'_'+i);if(s){const b=u(s);if(b.length<=32768){new Uint8Array(e.memory.buffer,e.w_flash()+i*32768,b.length).set(b);had[i]=s;any=1}}}
+    e.w_last(1,+(localStorage.getItem(KEY)||0));
+    const o=JSON.parse(localStorage.getItem('vitxlie3')||'null');
+    if(!any&&o&&o.length===10){const p=e.w_old(),v=o.map(u);if(v[0].length<=3840&&v.slice(2).every(b=>b.length===3072)){new Uint8Array(e.memory.buffer,p,v[0].length).set(v[0]);v.slice(2).forEach((b,i)=>new Uint8Array(e.memory.buffer,p+3840*(i+1),3072).set(b));if(e.w_import(v[0].length)){saves=e.w_saves();store()}}}
+  }catch(_){}
+  e.w_vol(vol);e.w_seed(crypto.getRandomValues(new Uint32Array(1))[0]);e.w_init();requestAnimationFrame(t=>{e.w_frame(1000+t|0);e.w_intro();draw(t)});
+}).catch(()=>{$('tip').textContent='Este navegador no pudo abrir el prototipo. Prueba con Chrome o Edge.'});
+}
+</script></body></html>

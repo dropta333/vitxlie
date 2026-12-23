@@ -1,0 +1,30 @@
+wait 4400
+master 3400
+tap PLAY
+wait 1500
+tap HOME
+wait 900
+shot h1.png
+turn K2 50
+wait 300
+shot h2.png
+wait 1200
+turn K3 -20
+wait 250
+shot h3.png
+turn K4 45
+wait 1500
+shot h4.png
+turn K4 -60
+tap HOME
+wait 200
+turn K4 60
+wait 1500
+shot h5.png
+tap SEQ
+wait 700
+shot s1.png
+wait 1900
+shot s2.png
+wait 1500
+shot s3.png
