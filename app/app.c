@@ -55,7 +55,7 @@ enum { GX_HUMAN, GX_FILTER, GX_GLUE, GX_ECHO, GX_ROOM, GX_CLICK, NGX = 8 };
 static uint8_t gx[NGX], cfg_glow = 1, cfg_start, cfg_dirty;
 #define NECHO 6
 static const float E_STEPS[NECHO] = {1.0f, 1.3333333f, 2.0f, 2.6666667f, 3.0f, 4.0f};
-static const char *const E_NAME[NECHO] = {"/16", "8T", "1/8", "4T", "8D", "1/4"}, *const S_NAME[3] = {"RND", "NEW", "LAST"};
+static const char *const ECHO_N[NECHO] = {"/16", "8T", "1/8", "4T", "8D", "1/4"}, *const START_N[3] = {"RND", "NEW", "LAST"};
 static void gx_init(void) { uint32_t i; for (i = 0; i < NGX; i++) gx[i] = 0; gx[GX_FILTER] = gx[GX_ROOM] = 64; gx[GX_ECHO] = 4; }
 static uint8_t unsaved;                      /* changed since the project was saved or loaded */
 #define MAGIC 0x56545834u
@@ -1864,11 +1864,11 @@ static void value_text(uint32_t k, char *b)
         case 0: num(g.bpm, b); break;
         case 3: if (g.shift > 0) *b++ = '+'; num(g.shift, b); break;
         case 4: { int32_t q = (int32_t)gx[GX_FILTER] - 64; if (!q) txt(b, "OFF"); else { b[0] = q < 0 ? 'L' : 'H'; num(q < 0 ? -q : q, b + 1); } break; }
-        case 6: txt(b, E_NAME[gx[GX_ECHO] % NECHO]); break;
+        case 6: txt(b, ECHO_N[gx[GX_ECHO] % NECHO]); break;
         case 8: txt(b, gx[GX_CLICK] ? "ON" : "OFF"); break;
         case 9: if (g.chan) num(g.chan, b); else txt(b, "ALL"); break;
         case 10: txt(b, cfg_glow ? "ON" : "OFF"); break;
-        case 11: txt(b, S_NAME[cfg_start % 3u]); break;
+        case 11: txt(b, START_N[cfg_start % 3u]); break;
         default: num(value(k), b); }
     else num(value(k), b);
 }
@@ -2141,7 +2141,7 @@ static void draw_all(uint32_t now)
         } else {
             static const char *const T[NPP] = {0, "HOME 3", "ENV", "LFO", "FX", "ARP"};
             const char *s = ui.page == PG_ARP ? A_NAME[g.p[g.trk][PG_ARP][0] % NAMODE] : ui.page == PG_ARP2 ? "ARP 2" : ui.page == PG_MORE ? "HOME 2" : ui.page == PG_MORE2 ? "HOME 4" : ui.page == PG_MIX ? "MIXER" : ui.page == PG_SCALE ? SC_NAME[g.scale] : T[ui.page] ? T[ui.page] : P_NAME[MACH(g.trk)][g.preset[g.trk]];
-            if (ui.page == PG_SOUND && ui.hint_h && now - ui.hint_h < 5000u) s = "HOLD GLO RANDOM";       /* just after the start */
+            if (ui.page == PG_SOUND && ui.hint_h && now - ui.hint_h < 5000u) s = "HOLD GLO";       /* just after the start */
             big(212 - big_w(s, 2), 29, s, 2, shade(u, 0.85f));
             if (ui.page == PG_SOUND && s[0] == 'H' && s[4] == ' ') ; else if (ui.page == PG_SOUND) { num(g.preset[g.trk] + 1, b); big(206 - big_w(s, 2) - big_w(b, 2), 29, b, 2, shade(c, 0.4f)); }
             for (k = 0; k < NT; k++) cv_rect(11 + (int32_t)k * 9 + (k >= NSY ? 4 : 0), 37, 7, 5, k == g.trk ? C_WHITE : shade(c, 0.3f));
