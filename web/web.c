@@ -38,6 +38,7 @@ const uint8_t *plat_data(uint32_t o) { return o >= FL0 && o < FL0 + sizeof flash
 int plat_data_erase(uint32_t o) { if (!plat_data(o)) return -1; memset(flash + (o - FL0), 255, 4096); if (!(o & 0x7FFFu)) saves++; return 0; }
 int plat_data_write(uint32_t o, const void *s, uint32_t n) { uint32_t i; if (!plat_data(o)) return -1; for (i = 0; i < n; i++) flash[o - FL0 + i] &= ((const uint8_t *)s)[i]; saves++; return 0; }
 int strcmp(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return (uint8_t)*a - (uint8_t)*b; }
+int plat_battery(void) { return 3; }
 static uint32_t cpu_pct;
 uint32_t plat_cpu_pct(void) { return cpu_pct; }
 #ifndef OWN_CPU2

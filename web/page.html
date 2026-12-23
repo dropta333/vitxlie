@@ -32,9 +32,9 @@ h1,h2{line-height:1.05;margin:0;font-weight:700}canvas{image-rendering:pixelated
 <h1>Dale a PLAY y gira</h1>
 <p id="tip">Las perillas se arrastran hacia arriba o hacia abajo, o con la rueda. <b>ALGORITHM</b> cambia de máquina, <b>PRESETS</b> cambia de sonido, <b>SELECT</b> mueve el tempo y <b>KNOB 1 a 4</b> mueven los parámetros de abajo.</p>
 <p>Cada vez que abres VITXLIE suena una canción nueva. Deja oprimido <b>GLO</b> para que salga otra, con otras máquinas y sonidos. Con <b>GLO</b> oprimido, toca <b>REC</b> y todo queda en blanco. Si una te gusta, guárdala en <b>SAVE</b>.</p>
-<p>Hay ocho pistas: cuatro de synth y cuatro de percusión. Para pasar de una a otra, entra a <b>SEQ</b> y gira <b>ALGORITHM</b>, o usa el mixer. <b>HOME</b> muestra la máquina que estás usando, y con cada toque abre cuatro parámetros más.</p>
-<p><b>SEL</b> abre las escalas y acordes, y si lo oprimes otra vez, el <b>mixer</b>. <b>SAVE</b> abre tus proyectos: oprímelo otra vez para guardar.</p>
-<p><b>SEQ</b> entra y sale de la secuencia. Si lo dejas oprimido adentro, van saliendo variaciones: suéltalo cuando te guste una. Con <b>SEL</b> oprimido regresa la original. Para alargar la secuencia, ahí mismo oprime <b>SEL</b> dos veces y gira <b>KNOB 1</b> (STEPS).</p>
+<p>Hay ocho pistas: cuatro de synth y cuatro de percusión. Para pasar de una a otra, entra a <b>SEQ</b> y gira <b>ALGORITHM</b>, o abre el mixer con <b>EDIT</b>. <b>HOME</b> muestra la máquina que estás usando, y con cada toque abre cuatro parámetros más.</p>
+<p><b>SEL</b> abre las escalas y acordes. <b>EDIT</b> abre el <b>mixer</b>. <b>SAVE</b> abre tus proyectos: oprímelo otra vez para guardar.</p>
+<p><b>SEQ</b> entra y sale de la secuencia. Si lo dejas oprimido adentro, van saliendo variaciones: suéltalo cuando te guste una. Con <b>SEL</b> oprimido regresa la original. Para alargar la secuencia de esa máquina, gira <b>KNOB 3</b> (LENGTH), de 3 a 128 pasos, igual que en el arpegio.</p>
 <p><b>ARP</b>: elige un MODE, mantén varias teclas y sube LENGTH. Oprímelo otra vez para su segunda ventana, donde HOLD lo deja sonando solo.</p>
 <p>Para grabar, entra a SEQ, oprime <b>REC</b> y toca.</p>
 <div id="acts"><button id="play">PLAY / STOP</button><button id="new" class="alt">Canción nueva</button><button id="blank" class="alt">Todo en blanco</button><button id="intro">Ver la intro</button></div></div></section>
@@ -46,14 +46,14 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 </style>
 <section id="doc">
 <div><h2>Botones</h2><dl>
-<dt>HOME</dt><dd>El sonido: TONE, SHAPE, MOVE, DIRT. Segundo toque: PUNCH (golpe), DRIVE (saturación), DECAY (nota más corta o más larga), CRUSH (sonido roto, digital). Tercer toque: TUNE (afinación), LOWCUT (quita graves), DRIFT (desafina un poco cada nota), WIDTH (ancho estéreo)</dd>
-<dt>SEL</dt><dd>ROOT, SCALE, CHORD y SNAP (la secuencia también sigue la escala). CHORD funciona en HYPER, COLD y METAL. Segundo toque: el mixer</dd>
-<dt>EDIT</dt><dd>RESO, SUB, GLIDE, NOISE</dd>
+<dt>HOME</dt><dd>El sonido: TONE, SHAPE, MOVE, DIRT. Segundo toque: PUNCH (golpe), DRIVE (saturación), DECAY (nota más corta o más larga), CRUSH (sonido roto, digital). Tercer toque: RESO, SUB, GLIDE, NOISE (en percusión, LOFI, BODY y NOISE). Cuarto toque: TUNE (afinación), LOWCUT (quita graves), DRIFT (desafina un poco cada nota), WIDTH (ancho estéreo)</dd>
+<dt>SEL</dt><dd>ROOT, SCALE, CHORD y SNAP (la secuencia también sigue la escala). CHORD funciona en HYPER, COLD y METAL.</dd>
+<dt>EDIT</dt><dd>El mixer</dd>
 <dt>ENV</dt><dd>ATTACK, DECAY, SUSTAIN, RELEASE</dd>
 <dt>LFO</dt><dd>RATE, DEPTH, WAVE, TARGET (tono, forma, afinación o nivel)</dd>
 <dt>FX</dt><dd>ECHO, REPEAT, SPACE, PUMP</dd>
 <dt>ARP</dt><dd>MODE, RATE, LENGTH, GATE. Segundo toque: OCTAVE, HOLD, SWING, ACCENT</dd>
-<dt>GLO</dt><dd>TEMPO, SWING, SHIFT, CHANNEL. Oprimido: canción nueva. Con REC: borra todas las secuencias</dd>
+<dt>GLO</dt><dd>TEMPO, SWING, HUMAN (toque menos exacto), PITCH (sube o baja toda la canción por semitonos). Segundo toque: FILTER (a la izquierda oscurece, a la derecha adelgaza), GLUE (compresor de toda la mezcla), ECHO (tiempo del eco), ROOM (largo de la reverb). Tercer toque: CLICK (metrónomo), CHANNEL, GLOW (brillo de las gráficas), START (al prender: RND canción nueva, NEW en blanco, LAST tu último proyecto). Oprimido: canción nueva. Con REC: borra todas las secuencias</dd>
 <dt>SAVE</dt><dd>Tus ocho proyectos. Aquí quedan en este navegador</dd></dl></div>
 <div><h2>Ventana SEQ</h2><dl>
 <dt>SEQ</dt><dd>Un toque sale. Oprimido, crea secuencias al azar</dd>
@@ -69,7 +69,7 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <dt>Perillas 1</dt><dd>NOTE, VEL, LENGTH, SLIDE</dd>
 <dt>Perillas 2</dt><dd>CHANCE, ROLL, y TONE y MOVE solo para ese paso</dd>
 <dt>Perillas 3</dt><dd>STEPS (1 a 128), ROTATE, VARY (cuánto cambia al azar), LEVEL</dd></dl></div>
-<div><h2>En el MIXER (SEL dos veces)</h2><dl>
+<div><h2>En el MIXER (EDIT)</h2><dl>
 <dt>Blancas 1 a 8</dt><dd>Silencian o activan cada pista</dd>
 <dt>Blancas 9 a 16</dt><dd>Dejan sonando solo esa pista. Otra vez, vuelven todas</dd>
 <dt>KNOB 1</dt><dd>Elige la pista (también ALGORITHM)</dd>
@@ -89,7 +89,7 @@ dl{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:7px 16
 <dt>Azar</dt><dd>RND siempre distinto, LOK una frase al azar que se repite, WLK camina</dd>
 <dt>Acordes</dt><dd>CHD, todas a la vez (HYPER, COLD y METAL)</dd>
 <dt>Frases</dt><dd>GOA, TRN, ACD, GLP, DRK, EBM, DNB y HYP, con ritmo, silencios y acentos propios</dd></dl></div>
-<div><h2>Por MIDI</h2><dl><dt>CHANNEL</dt><dd>En ALL toca la pista visible. Con un número, ocho canales seguidos tocan las ocho pistas</dd><dt>CC 20 a 31</dt><dd>HOME, ENV y FX, en orden</dd><dt>CC 102 a 113</dt><dd>EDIT, LFO y ARP, en orden</dd><dt>CC 114 a 117</dt><dd>TUNE, PUNCH, LOWCUT, DRIFT</dd><dt>CC 118 y 119</dt><dd>DRIVE y DECAY</dd></dl></div>
+<div><h2>Por MIDI</h2><dl><dt>CHANNEL</dt><dd>En ALL toca la pista visible. Con un número, ocho canales seguidos tocan las ocho pistas</dd><dt>CC 20 a 31</dt><dd>HOME, ENV y FX, en orden</dd><dt>CC 102 a 113</dt><dd>EDIT, LFO y ARP, en orden</dd><dt>CC 114 a 117</dt><dd>TUNE, PUNCH, LOWCUT, DRIFT</dd><dt>CC 74</dt><dd>FILTER, el de toda la mezcla</dd><dt>CC 118 y 119</dt><dd>DRIVE y DECAY</dd></dl></div>
 </section></main>
 <script>
 /*PANEL*/
