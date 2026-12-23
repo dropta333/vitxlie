@@ -1085,9 +1085,14 @@ static void drum_run(uint32_t m, uint32_t n, work_t *wk_)
     {
         float am = t->amp, gn = trem * (0.25f + 0.75f * t->acc) * DG[mc - M_KICK] / (1.0f + dirt * 0.7f), pl, pr, dpl, dpr, sends = echo + space;
         pan_to(t, m, n, &pl, &pr, &dpl, &dpr);
-        for (j = 0; j < n; j++) {
+        if (sends > 0.0f) for (j = 0; j < n; j++) {
             am += (lv - am) * 0.02f; x = X[j] * am * gn;
-            pl += dpl; pr += dpr; wk_->bus[j][0] += x * pl; wk_->bus[j][1] += x * pr; if (sends > 0.0f) { wk_->es[j] += x * echo; wk_->rs[j] += x * space; }
+            pl += dpl; pr += dpr; wk_->bus[j][0] += x * pl; wk_->bus[j][1] += x * pr; wk_->es[j] += x * echo; wk_->rs[j] += x * space;
+            x = x < 0.0f ? -x : x; if (x > sum) sum = x;
+        }
+        else for (j = 0; j < n; j++) {
+            am += (lv - am) * 0.02f; x = X[j] * am * gn;
+            pl += dpl; pr += dpr; wk_->bus[j][0] += x * pl; wk_->bus[j][1] += x * pr;
             x = x < 0.0f ? -x : x; if (x > sum) sum = x;
         }
         t->amp = am;
@@ -1158,7 +1163,7 @@ static void chunk(int32_t *lr, uint32_t n, float gain)
     clock_run((float)n);
     for (m = 0; m < NT; m++) { if (MACH(m) == M_KICK && tk[m].pluck && !g.mute[m]) kick_t = 0.0f; fb += g.p[m][PG_FX][0] * g.p[m][PG_FX][1] / 127.0f * 0.88f; w += g.p[m][PG_FX][0]; }
     fb /= w;                                 /* one echo for all: its repeats as the tracks that feed it ask */
-    plan.frames = n; share(two ? 2u : 1u);
+    plan.frames = n; { static uint32_t left, had = 9u; if (!left || had != two) { share(two ? 2u : 1u); left = 8u; had = two; } left--; }
     if (two && plan.n[1]) {
         int on2; plat_cpu2_sync(); on2 = plat_cpu2_run(job, 1u);
         job(0);
@@ -1724,7 +1729,7 @@ void app_init(void)
 #define C_NAME RGB(168, 85, 255)              /* the name, in the intro only */
 #define C_HOT RGB(255, 44, 44)                /* recording, silenced, and what cannot be undone */
 static struct {
-    uint32_t keys, btn, last, seq_t, hot_t[4], bpm_t, ask_t, name_t, msg_t, vary_t, intro_t, sel_t, rec_t, hint_t, glo_t, glo_ask, blank_ask, hint_h;
+    uint32_t keys, btn, last, seq_t, hot_t[4], bpm_t, ask_t, name_t, msg_t, vary_t, intro_t, sel_t, rec_t, hint_t, glo_t, glo_ask, blank_ask, hint_h, busy_t;
     uint8_t page, seq_page, pslot, cursor, ask;
     uint8_t boot_kept, glo_long, rec_long, held_used, seq_long, sel_long, back, intro, rec_n;
     int8_t sel, oct, rec_step;
@@ -2780,7 +2785,9 @@ void app_frame(void)
 {
     uint32_t glow, was, now = plat_ms(), s, k, rows = CV_MAX / 240u;
     input();
-    if (now - ui.last < 33u) return;
+    if (ui.keys || ui.btn || playing || ui.intro) ui.busy_t = now;
+    for (k = 0; k < 4u; k++) if (ui.hot[k] > 0.0f) ui.busy_t = now;
+    if (now - ui.last < (now - ui.busy_t > 20000u ? 50u : 33u)) return;
     ui.t += (float)(now - ui.last) * 0.001f; if (ui.t > 1000.0f) ui.t = 0.0f;
     was = ui.last; ui.last = now;
     if (ui.intro && now - ui.intro_t >= INTRO_MS) ui.intro = 0;
