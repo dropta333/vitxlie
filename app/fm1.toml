@@ -14,3 +14,4 @@ cpu2_stack = 4096
 author = "Dropta"
 description = "A dark electronic synth and sequencer: twelve synths and four drums on eight tracks, a new song at every start, scales, chords, an arpeggiator, a mixer and eight projects."
 tags = ["synth", "sequencer"]
+unity_opt = "z"
