@@ -1831,12 +1831,51 @@ static void song_groove(void)
 }
 /* HOME held, or GLO and HOME: every knob of HOME somewhere else, on this machine or on all. In tune, and with what each one is for
  * left alone: the envelopes, the filter, the effects, TUNE and LOWCUT stay. GLO and SEL puts back what was there */
-static struct { uint8_t p[NT][2][4], more[NT][4], more2[NT][4]; } was_snd;
+enum { NEW_SOUND, NEW_FX, NEW_ENV, NEW_LFO, NEW_KEY, NEW_FILT };
+static uint8_t undo_what;                    /* which of those it was */
+static struct { uint8_t p[NT][NPP][4], more[NT][4], more2[NT][4], flt[NT][4], key[4]; } was_snd;
 static void swap4(uint8_t *a, uint8_t *b) { uint32_t i; for (i = 0; i < 4u; i++) { uint8_t w = a[i]; a[i] = b[i]; b[i] = w; } }
+static void snd_mark(uint32_t only, uint32_t what, int keep)      /* what is there now, to come back to. keep: it goes on from the last one, and what comes back is what was before them all */
+{
+    unsaved = 1;
+    if (keep && undo_snd == 1u + only && undo_what == what) return;
+    memcpy(was_snd.p, g.p, sizeof was_snd.p); memcpy(was_snd.more, more, sizeof more); memcpy(was_snd.more2, more2, sizeof more2); memcpy(was_snd.flt, flt, sizeof flt);
+    was_snd.key[0] = g.root; was_snd.key[1] = g.scale; was_snd.key[2] = g.chord; was_snd.key[3] = g.snap;
+    undo_snd = (uint8_t)(1u + only); undo_what = (uint8_t)what;
+}
+/* The whole song in another key: each note keeps its place in the scale (what is outside it stays above the same one). A scale
+ * of five or six notes, or none, counts as the minor it comes from; the octave turns over at E, where the basses begin */
+static int32_t rekey1(int32_t n, uint32_t r0, uint32_t s0, uint32_t r1, uint32_t s1)
+{
+    const uint8_t *a = SC[!s0 || s0 == 7u || s0 == 8u ? 1u : s0], *b = SC[!s1 || s1 == 7u || s1 == 8u ? 1u : s1];
+    int32_t e0 = (int32_t)(r0 + 8u) % 12 + 4, e1 = (int32_t)(r1 + 8u) % 12 + 4, o = n - e0 + 120, d = o % 12, i = 6, x;
+    while (i && a[i] > d) i--;
+    x = d - a[i]; d = (i < 6 ? b[i + 1] : 12) - b[i] - 1; if (x > d) x = d;
+    return clamp(o / 12 * 12 - 120 + e1 + b[i] + x, 0, 120);
+}
+static void rekey(uint32_t root, uint32_t scale)
+{
+    uint32_t t, q, i, k;
+    for (t = 0; t < NT; t++) if (!drum(t)) {
+        seq_release(t);
+        for (q = 0; q <= NPAT + 1u; q++) {
+            step_t *x = q < NPAT ? sq[q][t] : q == NPAT ? base[t] : undo_m == (int32_t)t ? undo : 0;
+            if (x) for (i = 0; i < NS; i++) for (k = 0; k < 4u; k++) if (x[i].note[k] >= 0) x[i].note[k] = (int8_t)rekey1(x[i].note[k], g.root, g.scale, root, scale);
+        }
+    }
+    g.root = (uint8_t)root; g.scale = (uint8_t)scale;
+}
 static void snd_swap(void)
 {
     uint32_t t; unsaved = 1;
-    for (t = 0; t < NT; t++) if (undo_snd == NT + 1u || undo_snd == t + 1u) { swap4(g.p[t][0], was_snd.p[t][0]); swap4(g.p[t][1], was_snd.p[t][1]); swap4(more[t], was_snd.more[t]); swap4(more2[t], was_snd.more2[t]); }
+    if (undo_what == NEW_KEY) {
+        uint8_t k[4] = {g.root, g.scale, g.chord, g.snap};
+        rekey(was_snd.key[0], was_snd.key[1]); g.chord = was_snd.key[2]; g.snap = was_snd.key[3]; memcpy(was_snd.key, k, 4u); return;
+    }
+    for (t = 0; t < NT; t++) if (undo_snd == NT + 1u || undo_snd == t + 1u) switch (undo_what) {
+        case NEW_SOUND: swap4(g.p[t][0], was_snd.p[t][0]); swap4(g.p[t][1], was_snd.p[t][1]); swap4(more[t], was_snd.more[t]); swap4(more2[t], was_snd.more2[t]); break;
+        case NEW_FILT: swap4(flt[t], was_snd.flt[t]); break;
+        default: { uint32_t pg = undo_what == NEW_FX ? PG_FX : undo_what == NEW_ENV ? PG_ENV : PG_LFO; swap4(g.p[t][pg], was_snd.p[t][pg]); } }
 }
 /* how loud a sound comes out, before it is heard (the logarithm of it, up to a constant that is each machine's own): fitted on
  * nine hundred sounds of each, so that a new one can be as loud as the preset it leaves */
@@ -1848,13 +1887,12 @@ static float loud(uint32_t m, const uint8_t *p, const uint8_t *e, float P, float
     for (i = 0; i < 24u; i++) y += x[i] * (float)LOUD[m][i];
     return y * 0.0625f;
 }
-static void snd_random(uint32_t only, int keep)      /* NT: all of them; else that track alone. keep: it goes on from the last one, and what is put back is what came before them all */
+static void snd_random(uint32_t only)        /* NT: all of them; else that track alone */
 {
     uint32_t t, i;
     for (t = 0; t < NT; t++) {
         uint8_t *p = g.p[t][0], *e = g.p[t][1]; uint32_t d = drum(t), m = MACH(t);
         if (only < NT && t != only) continue;
-        if (!keep) { memcpy(was_snd.p[t][0], p, 4u); memcpy(was_snd.p[t][1], e, 4u); memcpy(was_snd.more[t], more[t], 4u); memcpy(was_snd.more2[t], more2[t], 4u); }
         {
             const uint8_t (*q)[4] = PRESET[m][g.preset[t] % NPRE]; const float at = loud(m, q[0], q[3], 0.0f, 0.0f, 64.0f, 0.0f); float best = 99.0f, y; uint8_t k[4][4]; uint32_t n;
             for (n = 0; n < 32u && best > 0.2f; n++) {       /* thrown until one is about as loud */
@@ -1868,7 +1906,73 @@ static void snd_random(uint32_t only, int keep)      /* NT: all of them; else th
             memcpy(p, k[0], 4u); memcpy(e, k[1], 4u); memcpy(more[t], k[2], 4u); memcpy(more2[t], k[3], 4u);
         }
     }
-    undo_snd = (uint8_t)(1u + only); unsaved = 1;
+}
+/* FX, ENV, LFO or SEL held; with GLO, on all the machines: that window's four knobs, thrown anew. Each throw is a known manner
+ * (dub, hall, slap; pluck, gate, pad...) taken loosely, and within what the machine is for: a kick stays a kick */
+static uint32_t ran(uint32_t a, uint32_t b) { return a + ri(b - a + 1u); }
+static void new_fx(uint32_t t)               /* the echo, how often it repeats, the room, the pump */
+{
+    static const uint8_t F[5][6] = {{0, 10, 20, 50, 4, 18}, {44, 90, 60, 110, 12, 44}, {6, 26, 30, 60, 64, 116}, {30, 60, 0, 24, 8, 26}, {38, 74, 70, 112, 54, 98}};      /* dry, dub, hall, slap, wash */
+    uint8_t *p = g.p[t][PG_FX]; const uint8_t *f = F[ri(5)]; uint32_t d = drum(t), k = d ? 5u : 8u;
+    if (MACH(t) == M_KICK) { p[0] = (uint8_t)(maybe(0.3f) ? ran(6, 22) : 0u); p[1] = (uint8_t)ran(20, 70); p[2] = (uint8_t)(maybe(0.4f) ? ran(4, 22) : 0u); p[3] = 0; return; }
+    if (bass(t)) { p[0] = (uint8_t)(maybe(0.5f) ? ran(6, 30) : 0u); p[1] = (uint8_t)ran(20, 80); p[2] = (uint8_t)(maybe(0.4f) ? ran(4, 24) : 0u); p[3] = (uint8_t)ran(24, 104); return; }
+    p[0] = (uint8_t)(ran(f[0], f[1]) * k / 8u); p[1] = (uint8_t)ran(f[2], f[3]); p[2] = (uint8_t)(ran(f[4], f[5]) * k / 8u); p[3] = (uint8_t)(maybe(d ? 0.3f : 0.6f) ? ran(30, 110) : 0u);
+}
+static float env_loud(const uint8_t *q)      /* what an envelope lets through of a short note */
+{
+    float a = secs(q[0]), d = secs(q[1]), s = q[2] / 127.0f, e = 0.0f, x; uint32_t i;
+    for (i = 0; i < 20u; i++) { float t = 0.005f + (float)i * 0.01f; x = t < a ? t / a : s + (1.0f - s) * fm_expf(-4.0f * (t - a) / fm_maxf(d, 0.01f)); e += x * x; }
+    return fm_sqrtf(e * 0.05f + x * x * fm_minf(secs(q[3]), 0.6f)) + 0.02f;      /* (and its tail, under the next) */
+}
+static void new_env(uint32_t t)
+{
+    static const uint8_t E[5][8] = {{0, 3, 24, 60, 0, 44, 8, 30}, {0, 4, 50, 110, 92, 127, 4, 20}, {0, 12, 70, 112, 80, 127, 22, 58}, {10, 32, 60, 104, 70, 120, 30, 70}, {36, 76, 70, 115, 88, 127, 60, 108}};      /* pluck, gate, long, soft, pad */
+    uint8_t *p = g.p[t][PG_ENV]; const uint8_t *q = PRESET[MACH(t)][g.preset[t] % NPRE][1], *e = E[ri(bass(t) ? 3u : mono(t) ? 4u : 5u)]; uint32_t i;
+    if (drum(t)) { i = MACH(t) == M_KICK; p[0] = (uint8_t)(!i && maybe(0.15f) ? ran(4, 18) : 0u); p[1] = (uint8_t)clamp((int32_t)(q[1] * ran(i ? 75u : 55u, i ? 135u : 165u) / 100u), 8, 127); p[2] = (uint8_t)(maybe(0.45f) ? ran(10, i ? 50u : 96u) : 0u); return; }
+    {
+        const float at = env_loud(q); float best = 99.0f, y; uint8_t k[4]; uint32_t n;
+        for (n = 0; n < 24u && best > 0.35f; n++) {          /* thrown until one gives about as much as the preset's own */
+            for (i = 0; i < 4u; i++) p[i] = (uint8_t)ran(e[i * 2u], e[i * 2u + 1u]);
+            y = env_loud(p) / at; y = y > 1.0f ? y - 1.0f : 1.0f / fm_maxf(y, 0.05f) - 1.0f;
+            if (y < best) { best = y; memcpy(k, p, 4u); }
+            e = E[ri(bass(t) ? 3u : mono(t) ? 4u : 5u)];
+        }
+        memcpy(p, k, 4u);
+    }
+}
+static void new_filt(uint32_t t)
+{
+    uint8_t *q = flt[t]; const uint8_t *z = FZONE[MACH(t)]; uint32_t w = ri(100);
+    q[1] = (uint8_t)ran(0, drum(t) ? 60 : 92); q[3] = (uint8_t)ran(56, 104);
+    if (MACH(t) == M_KICK) { q[0] = (uint8_t)ran(84, 124); q[1] = (uint8_t)ran(0, 40); q[2] = FL_LP; q[3] = (uint8_t)ran(64, 90); }
+    else if (drum(t)) { q[2] = w < 72u ? FL_HP : FL_LP; q[0] = (uint8_t)(w < 72u ? clamp((int32_t)z[0] + (int32_t)ran(0, 28) - 8, 0, 100) : (int32_t)ran(104, 122)); q[3] = (uint8_t)ran(58, 76); }
+    else if (bass(t)) { q[2] = w < 55u ? FL_LP : FL_LP4; q[0] = (uint8_t)ran(62, 106); q[3] = (uint8_t)ran(66, 112); }
+    else if (w < 58u) { q[2] = w < 36u ? FL_LP : FL_LP4; q[0] = (uint8_t)ran(56, 110); q[3] = (uint8_t)ran(60, 112); }
+    else if (w < 78u) { q[2] = FL_BP; q[0] = (uint8_t)ran(50, 74); q[3] = (uint8_t)ran(56, 80); }
+    else { q[2] = FL_HP; q[0] = (uint8_t)ran(14, 46); q[3] = (uint8_t)ran(56, 72); }
+}
+static void new_lfo(uint32_t t)
+{
+    static const uint8_t K[3] = {LT_TONE, LT_DECAY, LT_DRIVE}, D[9] = {LT_TONE, LT_SHAPE, LT_MOVE, LT_DECAY, LT_PAN, LT_FREQ, LT_LEVEL, LT_ECHO, LT_SPACE}, B[6] = {LT_TONE, LT_SHAPE, LT_MOVE, LT_DIRT, LT_FREQ, LT_RESO},
+        S[11] = {LT_TONE, LT_SHAPE, LT_MOVE, LT_FREQ, LT_PAN, LT_RESO, LT_WIDTH, LT_ECHO, LT_SPACE, LT_LEVEL, LT_PITCH};
+    uint8_t *p = g.p[t][PG_LFO]; uint32_t k = MACH(t) == M_KICK, o = p[3], n;
+    for (n = 0; n < 4u; n++) { p[3] = k ? K[ri(3)] : drum(t) ? D[ri(9)] : bass(t) ? B[ri(6)] : S[ri(11)]; if (p[3] != o) break; }      /* (somewhere it was not, if it can) */
+    p[0] = (uint8_t)ran(1, 7); p[2] = (uint8_t)ri(4); p[1] = (uint8_t)(k ? ran(12, 44) : ran(28, drum(t) ? 84u : 108u));
+    if (p[3] == LT_PITCH) p[1] = (uint8_t)ran(2, 7);
+    if (p[3] == LT_LEVEL) { p[0] = (uint8_t)ran(4, 7); p[1] = (uint8_t)ran(30, 80); }
+}
+static void new_key(void)                    /* another root, one of the six dark scales, a chord for the keys; the song comes along */
+{
+    uint32_t r = (g.root + 1u + ri(11)) % 12u, c = 1u + ri(6);
+    rekey(r, c); g.chord = (uint8_t)ri(5); g.snap = 1;
+}
+static void new_what(uint32_t what, uint32_t only, int keep)
+{
+    uint32_t t;
+    snd_mark(what == NEW_KEY ? NT : only, what, keep);
+    if (what == NEW_KEY) new_key();
+    else if (what == NEW_SOUND) snd_random(only);
+    else for (t = 0; t < NT; t++) if (only >= NT || t == only) { if (what == NEW_FX) new_fx(t); else if (what == NEW_ENV) new_env(t); else if (what == NEW_FILT) new_filt(t); else new_lfo(t); }
 }
 static void song_undo(void)                  /* GLO and SEL: as it was before the last of those; again, back to it */
 {
@@ -1947,6 +2051,7 @@ void app_init(void)
 
 /* --------------------------------------------------------------- screen --- */
 #define INTRO_MS 4500u
+#define HOLD_MS 1100u                        /* FX, ENV, LFO, SEL held this long: another throw of theirs */
 #define EDIT_MS 350u                         /* EDIT held longer than this is not a tap: it shows the twelve machines */
 #define GLO_MS 1300u                         /* GLO held for another song; until then its page of gestures shows */
 #define C_UI th_ui               /* the interface: white at 62 %, so that the values (pure white) stand out */
@@ -1956,7 +2061,7 @@ void app_init(void)
 static struct {
     uint32_t keys, btn, last, seq_t, hot_t[4], bpm_t, ask_t, name_t, msg_t, vary_t, intro_t, sel_t, rec_t, hint_t, glo_t, glo_ask, blank_ask, hint_h, busy_t;
     uint8_t page, seq_page, pslot, cursor, ask, ring;      /* ring: SEQ is seen round. rp: the place on it the knobs are on; rb: the step of the song at the top */
-    int32_t rp, rb; uint32_t home_t, ring_t, oct_t, edit_t, picked; uint8_t home_on, was_ring, edit_used, oct_b, rset, mix_n, mix_pg, mix_at[2];      /* rset: the ring's own knobs. mix: how many of its pages were seen, the one shown (its first track), and where one was on each */
+    int32_t rp, rb; uint32_t home_t, hold_t, ring_t, oct_t, edit_t, picked; uint8_t home_on, hb, hold_on, was_ring, edit_used, oct_b, rset, mix_n, mix_pg, mix_at[2];      /* rset: the ring's own knobs. mix: how many of its pages were seen, the one shown (its first track), and where one was on each */
     uint8_t boot_kept, glo_long, rec_long, held_used, seq_long, sel_long, back, intro, rec_n;
     int8_t sel, oct, rec_step;
     int32_t held, rec_key;                   /* the step held on SEQ, -1 none; the key being recorded live */
@@ -2788,9 +2893,9 @@ static void pic_trk(void)                    /* EDIT is down: the twelve, as the
 }
 static void pic_glo(uint32_t now)            /* GLO is down: what each button does with it, and how long until another song */
 {
-    static const char *const B[6] = {"HOME", "SEQ", "ARP", "OCT", "SEL", "REC"}, *const W[6] = {"NEW SOUNDS", "NEW BEAT", "GROOVE", "LENGTH - +", "UNDO", "CLEAR ALL"};
+    static const char *const B[9] = {"HOME", "FX", "ENV", "LFO", "SEQ", "ARP", "OCT", "SEL", "REC"}, *const W[9] = {"NEW SOUNDS", "NEW FX", "NEW ENV", "NEW LFO", "NEW BEAT", "GROOVE", "LENGTH - +", "UNDO", "CLEAR ALL"};
     int32_t i, w = (int32_t)((now - ui.glo_t) * 218u / GLO_MS);
-    for (i = 0; i < 6; i++) { cv_rect(11, 9 + i * 29, 58, 24, i == 5 ? shade(C_HOT, 0.8f) : C_UI); big(40 - big_w(B[i], 3) / 2, 14 + i * 29, B[i], 3, C_BLACK); big(84, 14 + i * 29, W[i], 3, th_hi); }
+    for (i = 0; i < 9; i++) { cv_rect(11, 3 + i * 20, 58, 18, i == 8 ? shade(C_HOT, 0.8f) : C_UI); big(40 - big_w(B[i], 3) / 2, 5 + i * 20, B[i], 3, C_BLACK); big(84, 5 + i * 20, W[i], 3, th_hi); }
     cv_rect(11, 184, 218, 1, shade(C_UI, 0.4f));
     big(11, 196, "HOLD", 2, C_UI); big(229 - big_w("NEW SONG", 2), 196, "NEW SONG", 2, th_hi);
     cv_rect(11, 216, 218, 10, shade(C_UI, 0.22f)); cv_rect(11, 216, w > 218 ? 218 : w, 10, th_hi);
@@ -2957,6 +3062,7 @@ static void draw_all(uint32_t now)
     }
     if (!(ui.page != PG_SAVE && IS_SEQ(ui.page) && ui.hint_t && now - ui.hint_t < 5400u)) battery(now);
     strip(IS_SEQ(ui.page) || (ui.page == PG_SCALE || ui.page == PG_MIX) ? C_UI : c);
+    if (ui.hb && ui.hold_on < 3u && now - ui.hold_t > 250u) { cv_rect(0, 0, 240, 4, shade(c, 0.25f)); cv_rect(0, 0, clamp((int32_t)((now - ui.hold_t - 250u) * 240u / (HOLD_MS - 250u)), 0, 240), 4, c); }      /* how long until it does */
 }
 
 static void hot(uint32_t k) { ui.hot_t[k] = plat_ms(); }
@@ -3114,6 +3220,8 @@ static void solo(uint32_t t)
     if (of < 0 || g.mute[of]) memcpy(was, g.mute, sizeof was);
     of = (int32_t)t; for (q = 0; q < NT; q++) g.mute[q] = (uint8_t)(!alone && q != t);
 }
+static const uint8_t HB[5] = {B_HOME, B_FX, B_ENV, B_LFO, B_SEL}, NEW_PG[6] = {PG_SOUND, PG_FX, PG_ENV, PG_LFO, PG_SCALE, PG_FILT};      /* in the order of NEW_ */
+static const char *const ALL_N[4] = {"NEW SOUNDS", "ALL FX", "ALL ENV", "ALL LFO"}, *const ONE_N[4] = {"NEW SOUND", "NEW FX", "NEW ENV", "NEW LFO"};
 static void pick(int32_t t)                  /* that machine, without leaving the window or touching what sounds */
 {
     all_off(); g.trk = (uint8_t)clamp(t, 0, NT - 1); ui.mix_pg = (uint8_t)(g.trk / PGT * PGT); ui.mix_at[ui.mix_pg != 0] = g.trk;
@@ -3174,7 +3282,7 @@ static void input(void)
         else if (what == 0) song_beat(); else if (what == 1u) song_groove();
         else if (undo_snd) { snd_swap(); snd = 1; } else song_undo();
         if (what < 2u) undo_snd = 0;
-        ui.back = PG_SOUND; ui.seq_page = 0; if (snd) { go(PG_SOUND); ui.name_t = now; } else { if (!IS_SEQ(ui.page)) go(PG_STEP); ui.ring = ui.was_ring; } ui.hint_t = 0; if (!beat_left) { ui.sel = 0; ui.vary_t = now; app_say(what == 0 ? "NEW BEAT" : what == 1u ? "GROOVE" : what == 2u ? "UNDO" : "SAME BEAT", ""); } else ui.msg_t = 0;
+        ui.back = PG_SOUND; ui.seq_page = 0; if (snd) { go(NEW_PG[undo_what]); ui.name_t = now; } else { if (!IS_SEQ(ui.page)) go(PG_STEP); ui.ring = ui.was_ring; } ui.hint_t = 0; if (!beat_left) { ui.sel = 0; ui.vary_t = now; app_say(what == 0 ? "NEW BEAT" : what == 1u ? "GROOVE" : what == 2u ? "UNDO" : "SAME BEAT", ""); } else ui.msg_t = 0;
     }
     if (btn >> B_GLO & 1u && !(dn >> B_GLO & 1u) && ui.glo_long < 2u && dn & (1u << B_OCTDN | 1u << B_OCTUP)) {      /* and OCT: every machine longer, or shorter */
         int u = dn >> B_OCTUP & 1u;
@@ -3182,16 +3290,27 @@ static void input(void)
         u = song_longer(u) ? u : u + 2;
         ui.back = PG_SOUND; ui.seq_page = 0; if (!IS_SEQ(ui.page)) go(PG_STEP); ui.ring = ui.was_ring; ui.hint_t = 0; ui.vary_t = now; len_say(u < 2, u & 1, 0);
     }
-    if (btn >> B_GLO & 1u && !(dn >> B_GLO & 1u) && ui.glo_long < 2u && dn >> B_HOME & 1u) {      /* and HOME: other sounds, for all */
-        dn &= ~(1u << B_HOME); ui.glo_long = 1; ui.hint_h = 0; recording = 0; rnd = (rnd ^ now * 2654435761u) | 1u;
-        snd_random(NT, 0); ui.home_on = 0; go(PG_SOUND); ui.vary_t = now; ui.name_t = now; app_say("NEW SOUNDS", "");
+    if (btn >> B_GLO & 1u && !(dn >> B_GLO & 1u) && ui.glo_long < 2u) for (i = 0; i < 4u; i++) if (dn >> HB[i] & 1u) {      /* and HOME, FX, ENV or LFO: another, for all */
+        dn &= ~(1u << HB[i]); ui.glo_long = 1; ui.hint_h = 0; recording = 0; rnd = (rnd ^ now * 2654435761u) | 1u;
+        new_what(i, NT, 0); ui.home_on = 0; ui.hb = 0; go(NEW_PG[i]); ui.vary_t = now; ui.name_t = now; app_say(ALL_N[i], ""); break;
     }
     if (dn >> B_HOME & 1u) { ui.home_t = now; ui.home_on = 1; if (ui.page > PG_EDIT && !IS_MORE(ui.page)) { go(PG_SOUND); ui.home_on = 2; } }      /* from elsewhere it comes at once; on its own windows the next one waits for the release */
     if (btn >> B_HOME & 1u && ui.home_on && now - ui.home_t > (ui.home_on == 3u ? 900u : 480u)) {      /* held: another sound, on this machine alone; and another for as long as it stays down */
-        rnd = (rnd ^ now * 2654435761u) | 1u; snd_random(g.trk, ui.home_on == 3u && undo_snd == g.trk + 1u);
+        rnd = (rnd ^ now * 2654435761u) | 1u; new_what(NEW_SOUND, g.trk, ui.home_on == 3u);
         ui.home_on = 3; ui.home_t = now; ui.vary_t = now; ui.name_t = now; ui.hint_h = 0; app_say("NEW SOUND", "");
     }
     if (up >> B_HOME & 1u) { uint32_t w = ui.home_on; ui.home_on = 0; if (w == 1u) go(ui.page == PG_SOUND ? PG_MORE : ui.page == PG_MORE ? PG_EDIT : ui.page == PG_EDIT ? PG_MORE2 : PG_SOUND); }         /* the machine being played: all its knobs, four at a time */
+    if (dn && ui.hb) ui.hb = 0;              /* (another button: it was not to be held) */
+    for (i = 1; i < 5u; i++) if (dn >> HB[i] & 1u && (i < 4u || !IS_SEQ(ui.page))) {      /* FX, ENV, LFO, SEL: from elsewhere at once; on their own windows, what they do next waits for the release */
+        int own = ui.page == NEW_PG[i] || (i == NEW_ENV && ui.page == PG_FILT);
+        ui.hb = (uint8_t)i; ui.hold_t = now; ui.hold_on = own ? 1 : 2; if (own) dn &= ~(1u << HB[i]);
+    }
+    if (ui.hb && btn >> HB[ui.hb] & 1u && now - ui.hold_t > (ui.hold_on == 3u ? 900u : HOLD_MS)) {      /* held: that window's knobs anew, on this machine (SEL: the song's key); and again for as long as it stays down */
+        uint32_t what = ui.page == PG_FILT ? NEW_FILT : ui.hb;
+        rnd = (rnd ^ now * 2654435761u) | 1u; if (what == NEW_KEY) all_off(); new_what(what, g.trk, ui.hold_on == 3u); ui.hold_on = 3; ui.hold_t = now; ui.vary_t = now; ui.hint_h = 0;
+        if (what == NEW_KEY) { char b[12]; uint32_t n; note_text(g.root + 12, b); n = txt_n(b) - 1u; b[n] = ' '; txt(b + n + 1u, SC_SHORT[g.scale]); app_say(b, ""); } else { ui.name_t = now; app_say(what == NEW_FILT ? "NEW FILTER" : ONE_N[what], ""); }
+    }
+    if (ui.hb && up >> HB[ui.hb] & 1u) { if (ui.hold_on == 1u) dn |= 1u << HB[ui.hb]; ui.hb = 0; }
     if (dn >> B_SAVE & 1u) {                 /* the projects, on the one being played or the first free */
         uint32_t q = 0;
         if (slot < 0) while (q < NPROJ - 1u && proj(q)) q++;
