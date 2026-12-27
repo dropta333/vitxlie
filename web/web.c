@@ -92,3 +92,4 @@ X("w_win") uint32_t w_win(void) { return ui.page | (uint32_t)(ui.ring != 0) << 8
 X("w_lab") const char *w_lab(uint32_t k) { return knob_name(k & 3u); }
 X("w_mach") const char *w_mach(void) { return M_NAME[MACH(g.trk)]; }
 X("w_fam") const char *w_fam(void) { return family(MACH(g.trk)); }
+X("w_look") void w_look(void) { all_off(); go(PG_GLO4); }

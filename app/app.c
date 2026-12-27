@@ -18,9 +18,9 @@ enum { M_REESE, M_ACID, M_PSY, M_EBM, M_PUNK, M_RUMBLE, M_HYPER, M_STAB, M_HOOVE
 #define PGT 8u                               /* a page of tracks on the mixer and on SEQ: 1 to 8, 9 to 12 */
 #define TP0 (ui.page == PG_MIX ? (uint32_t)ui.mix_pg : g.trk / PGT * PGT)              /* the first one of the page being shown, and how many */
 #define TPN (NT - TP0 < PGT ? NT - TP0 : PGT)
-enum { PG_SOUND, PG_EDIT, PG_ENV, PG_LFO, PG_FX, PG_ARP, NPP, PG_STEP = NPP, PG_LOCK, PG_TRACK, PG_GLO, PG_SCALE, PG_MIX, PG_ARP2, PG_MORE, PG_MORE2, PG_GLO2, PG_GLO3, PG_FILT, PG_SAVE, NPG };
-#define IS_GLO(p) ((p) == PG_GLO || (p) == PG_GLO2 || (p) == PG_GLO3)
-#define GLO_K(p, k) (((p) == PG_GLO ? 0u : (p) == PG_GLO2 ? 4u : 8u) + (k))
+enum { PG_SOUND, PG_EDIT, PG_ENV, PG_LFO, PG_FX, PG_ARP, NPP, PG_STEP = NPP, PG_LOCK, PG_TRACK, PG_GLO, PG_SCALE, PG_MIX, PG_ARP2, PG_MORE, PG_MORE2, PG_GLO2, PG_GLO3, PG_FILT, PG_SAVE, PG_GLO4, NPG };
+#define IS_GLO(p) ((p) == PG_GLO || (p) == PG_GLO2 || (p) == PG_GLO3 || (p) == PG_GLO4)
+#define GLO_K(p, k) (((p) == PG_GLO ? 0u : (p) == PG_GLO2 ? 4u : (p) == PG_GLO3 ? 8u : 12u) + (k))
 #define IS_MORE(p) ((p) == PG_MORE || (p) == PG_MORE2)
 #define IS_SEQ(p) ((p) >= PG_STEP && (p) <= PG_TRACK)
 #define NV 4
@@ -77,7 +77,7 @@ static void more_from(uint8_t *q, const uint8_t *h) { if (h[0] >= 40u && h[0] <=
 /* the whole song's: HUMAN (time and touch a little loose), FILTER (64 open, down it darkens, up it thins), GLUE, ECHO's
  * time, ROOM's length, CLICK. Kept after the sound's pages in a project. GLOW and START are the FM-1's own (settings) */
 enum { GX_HUMAN, GX_FILTER, GX_GLUE, GX_ECHO, GX_ROOM, GX_CLICK, NGX = 8 };
-static uint8_t gx[NGX], cfg_glow = 1, cfg_start, cfg_dirty;
+static uint8_t gx[NGX], cfg_glow = 1, cfg_start, cfg_dirty, cfg_th[4];      /* cfg_th: how it looks. THEME, COLOR, SCREEN, FONT */
 #define NECHO 6
 static const float E_STEPS[NECHO] = {1.0f, 1.3333333f, 2.0f, 2.6666667f, 3.0f, 4.0f};
 static const char *const ECHO_N[NECHO] = {"/16", "8T", "1/8", "4T", "8D", "1/4"}, *const START_N[3] = {"RND", "NEW", "LAST"};
@@ -116,7 +116,7 @@ static const char *const K_NAME[NPG][4] = {
     {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"RATE", "DEPTH", "WAVE", "TARGET"},
     {"ECHO", "DELAY", "REVERB", "PUMP"}, {"MODE", "RATE", "LENGTH", "GATE"}, {"NOTE", "VEL", "LENGTH", "GATE"}, {"SLIDE", "CHANCE", "ROLL", "ROTATE"},
     {"TONE", "MOVE", "VARY", "LEVEL"}, {"TEMPO", "SWING", "HUMAN", "PITCH"},
-    {"ROOT", "SCALE", "CHORD", "SNAP"}, {"TRACK", "LEVEL", "PAN", "ACTIVE"}, {"OCTAVE", "HOLD", "SWING", "ACCENT"}, {"PUNCH", "DRIVE", "DECAY", "CRUSH"}, {"TUNE", "LOWCUT", "DRIFT", "WIDTH"}, {"FILTER", "GLUE", "DELAY", "REVERB"}, {"CLICK", "CHANNEL", "GLOW", "START"}, {"FREQ", "RESO", "TYPE", "ENV"}, {"SLOT", "CURSOR", "LETTER", "NAME"}};
+    {"ROOT", "SCALE", "CHORD", "SNAP"}, {"TRACK", "LEVEL", "PAN", "ACTIVE"}, {"OCTAVE", "HOLD", "SWING", "ACCENT"}, {"PUNCH", "DRIVE", "DECAY", "CRUSH"}, {"TUNE", "LOWCUT", "DRIFT", "WIDTH"}, {"FILTER", "GLUE", "DELAY", "REVERB"}, {"CLICK", "CHANNEL", "GLOW", "START"}, {"FREQ", "RESO", "TYPE", "ENV"}, {"SLOT", "CURSOR", "LETTER", "NAME"}, {"THEME", "COLOR", "SCREEN", "FONT"}};
 /* the highest value of each knob (small ones are lists: a detent each) */
 #define NAMODE 24
 #define NARATE 7
@@ -1554,7 +1554,8 @@ static void song_blank(void)                /* every step of every machine, in t
 }
 static uint32_t boots;                       /* how many times it has been turned on: each start its own song */
 static int8_t last = -1;                     /* the project that START: LAST opens */
-static void slot_keep(void) { uint32_t w[4] = {MAGIC8, 0, boots, 0}; if (slot >= 0) last = slot; w[1] = (uint32_t)(last + 1); w[3] = 0x5A00u | cfg_start | (uint32_t)cfg_glow << 4; cfg_dirty = 0; (void)plat_store_save(OBJ_SETTINGS, w, sizeof w); }
+#define NTHEME 6u
+static void slot_keep(void) { uint32_t w[4] = {MAGIC8, 0, boots, 0}; if (slot >= 0) last = slot; w[1] = (uint32_t)(last + 1); w[3] = 0x5A00u | cfg_start | (uint32_t)cfg_glow << 4 | (uint32_t)cfg_th[0] << 16 | (uint32_t)cfg_th[1] << 20 | (uint32_t)cfg_th[2] << 22 | (uint32_t)cfg_th[3] << 24; cfg_dirty = 0; (void)plat_store_save(OBJ_SETTINGS, w, sizeof w); }
 static int proj_save(uint32_t i)
 {
     uint32_t t, s, lean = 0, at = SLOT0 + i * SLOTB + 0x800u;
@@ -1937,7 +1938,7 @@ void app_init(void)
     (void)plat_cpu2_set(1);                  /* the second core, if this FM-1 lends it: every path works without */
     for (m = 0; m < NT; m++) { tk[m].rn = 77777u * (m + 1u); tk[m].pos = -1; tk[m].dt = -1.0f; tk[m].tone = tk[m].move = -1.0f; for (i = 0; i < 4u; i++) tk[m].snote[i] = -1; }
     if (plat_store_load(OBJ_SETTINGS, w, sizeof w) < 8 || w[0] != MAGIC8) w[1] = w[2] = 0;
-    last = (int8_t)(w[1] <= NPROJ ? (int32_t)w[1] - 1 : -1); if ((w[3] & 0xFF00u) == 0x5A00u) { cfg_start = (uint8_t)((w[3] & 15u) % 3u); cfg_glow = w[3] >> 4 & 1u; }
+    last = (int8_t)(w[1] <= NPROJ ? (int32_t)w[1] - 1 : -1); if ((w[3] & 0xFF00u) == 0x5A00u) { cfg_start = (uint8_t)((w[3] & 15u) % 3u); cfg_glow = w[3] >> 4 & 1u; cfg_th[0] = (uint8_t)((w[3] >> 16 & 15u) % NTHEME); cfg_th[1] = w[3] >> 20 & 3u; cfg_th[2] = (uint8_t)((w[3] >> 22 & 3u) % 3u); cfg_th[3] = w[3] >> 24 & 3u; }
     boots = w[2] + 1u; rnd = rnd_at(boots ^ rnd) | 1u; for (i = 0; i < 8u; i++) (void)rand01();
     song_random();                           /* a new one, unless START says otherwise */
     if (cfg_start == 1u) song_blank(); else if (cfg_start == 2u && last >= 0 && proj((uint32_t)last)) (void)proj_load((uint32_t)last);
@@ -1948,7 +1949,7 @@ void app_init(void)
 #define INTRO_MS 4500u
 #define EDIT_MS 350u                         /* EDIT held longer than this is not a tap: it shows the twelve machines */
 #define GLO_MS 1300u                         /* GLO held for another song; until then its page of gestures shows */
-#define C_UI RGB(158, 157, 163)               /* the interface: white at 62 %, so that the values (pure white) stand out */
+#define C_UI th_ui               /* the interface: white at 62 %, so that the values (pure white) stand out */
 #define C_INK RGB(8, 8, 8)                    /* on white: not quite black, which the glow would tint */
 #define C_NAME RGB(168, 85, 255)              /* the name, in the intro only */
 #define C_HOT RGB(255, 44, 44)                /* recording, silenced, and what cannot be undone */
@@ -1963,18 +1964,48 @@ static struct {
     float t, lev, lv, cut, beat, hot[4], lane[NT], k[8], x[4], y[4], ph, roll, fl;
     char msg[16]; uint32_t odd; } ui;
 
-/* neon on black: saturated and bright, a hue for each machine */
-static uint16_t MCM(uint32_t m)
+/* How it all looks, GLO's fourth window. NEON is the one it was made with: saturated and bright on black, a hue for each machine
+ * (its other COLORs are the same with the lights exchanged). In the others a machine takes its colour from its family's two:
+ * bass, synth and drum, from one to the other; then the interface's grey and the values' white. The black is always black, and
+ * red stays for what it warns of */
+enum { TH_NEON, TH_MONO, TH_CYBER, TH_CRT, TH_HEAT, TH_ULTRA };
+static const char *const TH_NAME[NTHEME] = {"NEON", "MONO", "CYBER", "CRT", "HEAT", "ULTRA"}, *const SCR_N[3] = {"OFF", "SCAN", "DOT"}, *const FONT_N[4] = {"SOLID", "SPLIT", "LINES", "SLANT"};
+static const uint8_t TH_SET[NTHEME][2] = {{0, 0}, {0, 0}, {0, 3}, {1, 0}, {0, 2}, {2, 0}};      /* the screen and the letters each one comes with */
+static const uint16_t NEON[NMACH] = {RGB(255, 80, 16), RGB(120, 255, 30), RGB(255, 150, 0), RGB(255, 24, 104), RGB(255, 60, 220), RGB(124, 104, 255), RGB(20, 140, 255), RGB(0, 255, 112), RGB(190, 50, 255), RGB(0, 228, 255), RGB(168, 204, 255), RGB(255, 232, 0), RGB(255, 246, 226), RGB(0, 255, 214), RGB(255, 120, 255), RGB(204, 255, 0), RGB(255, 112, 0), RGB(80, 120, 255), RGB(255, 200, 0), RGB(120, 214, 255), RGB(40, 92, 255), RGB(236, 40, 255)};
+static const uint16_t RAMP[NTHEME - 1u][4][8] = {
+    {{RGB(255, 255, 255), RGB(164, 164, 172), RGB(255, 255, 255), RGB(164, 164, 172), RGB(255, 255, 255), RGB(164, 164, 172), RGB(158, 157, 163), RGB(255, 255, 255)}, {RGB(48, 200, 255), RGB(0, 112, 255), RGB(48, 200, 255), RGB(0, 112, 255), RGB(48, 200, 255), RGB(0, 112, 255), RGB(126, 152, 172), RGB(232, 248, 255)}, {RGB(255, 196, 40), RGB(255, 126, 0), RGB(255, 196, 40), RGB(255, 126, 0), RGB(255, 196, 40), RGB(255, 126, 0), RGB(168, 148, 120), RGB(255, 246, 224)}, {RGB(190, 108, 255), RGB(122, 48, 255), RGB(190, 108, 255), RGB(122, 48, 255), RGB(190, 108, 255), RGB(122, 48, 255), RGB(150, 136, 176), RGB(246, 238, 255)}},
+    {{RGB(255, 230, 0), RGB(255, 154, 0), RGB(0, 240, 255), RGB(0, 136, 255), RGB(255, 42, 138), RGB(255, 0, 224), RGB(124, 147, 168), RGB(240, 252, 255)}, {RGB(255, 42, 109), RGB(255, 106, 0), RGB(5, 228, 240), RGB(42, 124, 255), RGB(212, 255, 0), RGB(96, 255, 48), RGB(140, 140, 168), RGB(255, 255, 255)}, {RGB(180, 255, 0), RGB(32, 255, 112), RGB(255, 0, 200), RGB(160, 32, 255), RGB(0, 232, 255), RGB(16, 144, 255), RGB(140, 148, 160), RGB(248, 255, 232)}, {RGB(255, 90, 0), RGB(255, 180, 0), RGB(138, 96, 255), RGB(60, 120, 255), RGB(0, 255, 194), RGB(0, 200, 255), RGB(154, 143, 160), RGB(255, 248, 236)}},
+    {{RGB(88, 255, 116), RGB(24, 188, 64), RGB(88, 255, 116), RGB(24, 188, 64), RGB(88, 255, 116), RGB(24, 188, 64), RGB(44, 144, 72), RGB(196, 255, 204)}, {RGB(255, 190, 64), RGB(226, 122, 0), RGB(255, 190, 64), RGB(226, 122, 0), RGB(255, 190, 64), RGB(226, 122, 0), RGB(160, 100, 24), RGB(255, 232, 180)}, {RGB(112, 244, 255), RGB(24, 166, 200), RGB(112, 244, 255), RGB(24, 166, 200), RGB(112, 244, 255), RGB(24, 166, 200), RGB(44, 132, 152), RGB(208, 251, 255)}, {RGB(220, 232, 255), RGB(120, 150, 204), RGB(220, 232, 255), RGB(120, 150, 204), RGB(220, 232, 255), RGB(120, 150, 204), RGB(100, 120, 160), RGB(255, 255, 255)}},
+    {{RGB(138, 28, 255), RGB(232, 16, 140), RGB(255, 32, 96), RGB(255, 110, 0), RGB(255, 160, 0), RGB(255, 240, 96), RGB(168, 132, 140), RGB(255, 244, 216)}, {RGB(72, 102, 255), RGB(0, 120, 255), RGB(0, 164, 255), RGB(0, 228, 255), RGB(96, 255, 224), RGB(232, 255, 255), RGB(124, 144, 168), RGB(240, 255, 255)}, {RGB(0, 112, 255), RGB(0, 188, 160), RGB(0, 224, 112), RGB(144, 255, 0), RGB(208, 255, 0), RGB(255, 255, 128), RGB(132, 160, 140), RGB(250, 255, 228)}, {RGB(124, 80, 255), RGB(168, 0, 255), RGB(255, 0, 176), RGB(255, 68, 112), RGB(255, 144, 80), RGB(255, 224, 128), RGB(160, 132, 160), RGB(255, 244, 232)}},
+    {{RGB(140, 60, 255), RGB(192, 0, 255), RGB(68, 104, 255), RGB(0, 184, 255), RGB(182, 255, 0), RGB(80, 255, 64), RGB(150, 136, 180), RGB(255, 255, 255)}, {RGB(255, 0, 212), RGB(255, 42, 144), RGB(168, 88, 255), RGB(100, 100, 255), RGB(0, 255, 208), RGB(0, 208, 255), RGB(164, 136, 168), RGB(255, 255, 255)}, {RGB(0, 255, 156), RGB(32, 224, 64), RGB(204, 16, 255), RGB(122, 52, 255), RGB(255, 230, 0), RGB(255, 168, 0), RGB(140, 152, 160), RGB(255, 255, 255)}, {RGB(60, 96, 255), RGB(40, 160, 255), RGB(255, 44, 240), RGB(192, 48, 255), RGB(0, 244, 255), RGB(48, 255, 168), RGB(136, 144, 176), RGB(255, 255, 255)}}};
+static uint16_t th_ui = RGB(158, 157, 163), th_hi = 0xFFFFu, th_c[NMACH]; static uint8_t th_now[4] = {255};
+static uint16_t mix565(uint16_t a, uint16_t b, int32_t k)      /* k of 8 on the way to b */
 {
-    static const uint16_t C[NMACH] = {RGB(255, 80, 16), RGB(120, 255, 30), RGB(255, 150, 0), RGB(255, 24, 104), RGB(255, 60, 220), RGB(124, 104, 255), RGB(20, 140, 255), RGB(0, 255, 112), RGB(190, 50, 255), RGB(0, 228, 255), RGB(168, 204, 255), RGB(255, 232, 0), RGB(255, 246, 226), RGB(0, 255, 214), RGB(255, 120, 255), RGB(204, 255, 0), RGB(255, 112, 0), RGB(80, 120, 255), RGB(255, 200, 0), RGB(120, 214, 255), RGB(40, 92, 255), RGB(236, 40, 255)};
-    return C[m];
+    int32_t r = a >> 11, gg = a >> 5 & 63, l = a & 31;
+    return (uint16_t)((r + ((b >> 11) - r) * k / 8) << 11 | (gg + ((b >> 5 & 63) - gg) * k / 8) << 5 | (l + ((b & 31) - l) * k / 8));
 }
+static void theme(int plain)                 /* plain: the intro, which is always as it was made */
+{
+    uint32_t m, i, t = plain ? 0u : cfg_th[0], v = plain ? 0u : cfg_th[1]; uint8_t w[4];
+    w[0] = (uint8_t)t; w[1] = (uint8_t)v; w[2] = plain ? 0 : cfg_th[2]; w[3] = plain ? 0 : cfg_th[3];
+    for (i = 0; i < 4u && w[i] == th_now[i]; i++) ;
+    if (i == 4u) return;
+    memcpy(th_now, w, 4u);
+    th_ui = t ? RAMP[t - 1u][v][6] : RGB(158, 157, 163); th_hi = t ? RAMP[t - 1u][v][7] : 0xFFFFu;
+    for (i = 0; i < NMACH; i++) {
+        uint32_t f = i < 7u ? 0u : i < 14u ? 1u : 2u; m = ORDER[i];
+        if (t) th_c[m] = mix565(RAMP[t - 1u][v][f * 2u], RAMP[t - 1u][v][f * 2u + 1u], (int32_t)(i - f * 7u) * 8 / (f == 2u ? 7 : 6));
+        else { uint32_t q = NEON[m], r = q >> 11, gg = q >> 6 & 31u, b = q & 31u; th_c[m] = (uint16_t)(!v ? q : v == 1u ? b << 11 | r << 6 | gg : v == 2u ? gg << 11 | b << 6 | r : b << 11 | gg << 6 | r); if (v && (th_c[m] >> 11) < 16u && (th_c[m] >> 6 & 31u) < 14u) th_c[m] = mix565(th_c[m], 0xFFFFu, 2); }      /* (a deep blue, lifted) */
+    }
+}
+static uint16_t MCM(uint32_t m) { return th_c[m]; }
 static uint16_t MC(uint32_t t) { return MCM(MACH(t)); }
 static uint16_t shade(uint16_t c, float k)           /* c towards black */
 {
     int32_t a = clamp((int32_t)(k * 32.0f), 0, 32);
     return (uint16_t)((((c >> 11) * a / 32) << 11) | ((((c >> 5) & 63) * a / 32) << 5) | ((c & 31) * a / 32));
 }
+#define GR(r, g, b) (th_now[0] ? (g) > 158 ? shade(th_hi, (float)(g) / 255.0f) : shade(th_ui, (float)(g) / 158.0f) : RGB(r, g, b))      /* a grey, in the theme's own */
 /* the display face: capitals of 3 x 5 blocks */
 static uint32_t block(char c)
 {
@@ -1986,10 +2017,11 @@ static uint32_t block(char c)
 static int32_t big_w(const char *s, int32_t u) { int32_t w = 0; for (; *s; s++) w += u * 4; return w - u; }
 static void big(int32_t x, int32_t y, const char *s, int32_t u, uint16_t c)
 {
-    int32_t i;
+    int32_t i; uint32_t f = th_now[3];         /* SOLID; SPLIT: block by block; LINES: row by row; SLANT */
     for (; *s; s++, x += u * 4) {
         uint32_t b = block(*s);
-        for (i = 0; i < 15; i++) if (b >> (14 - i) & 1u) cv_rect(x + i % 3 * u, y + i / 3 * u, u, u, c);
+        if (!f || (f != 3u && u < 3)) for (i = 0; i < 15; i++) { if (b >> (14 - i) & 1u) cv_rect(x + i % 3 * u, y + i / 3 * u, u, u, c); }
+        else for (i = 0; i < 15; i++) if (b >> (14 - i) & 1u) cv_rect(x + i % 3 * u + (f == 3u ? (4 - i / 3) * u / 4 - u / 2 : 0), y + i / 3 * u, f == 1u ? u - 1 : u, f == 3u ? u : u - 1, c);
     }
 }
 static void num(int32_t n, char *b)
@@ -2140,7 +2172,7 @@ static void pic_metal(uint16_t c)            /* the two operators, one against t
     static const float Q[6] = {1.5f, 2.75f, 3.5f, 5.5f, 7.25f, 9.25f}; float q = Q[clamp(g.p[g.trk][0][1] * 6 / 128, 0, 5)], d = 0.02f + KM * 0.32f + ui.lv * 0.14f, sz = 0.5f + 0.5f * KT; int32_t i;
     int32_t px = 0, py = 0, x, y, o = 1 + (int32_t)(KD * 7.0f);
     for (i = 0; i <= 220; i++) { float a = (float)i / 110.0f, mo = fm_sin_turns(a * q + ui.t * 0.2f) * d, jx = KD > 0.05f ? jit(i) * KD * 12.0f : 0.0f; x = 120 + (int32_t)(fm_sin_turns(a + mo + 4.0f) * 104.0f * sz + jx); y = 118 + (int32_t)(fm_sin_turns(a * 1.5f + 4.25f - mo + ui.t * 0.04f) * 62.0f * sz - jx * 0.5f);
-        if (i) { cv_line(px, py, x, y, shade(c, 0.75f)); cv_line(px + o, py, x + o, y, shade(c, o > 1 ? 0.45f : 0.75f)); } if (i % 10 == 0) cv_rect(x - 1, y - 1, 4, 4, C_WHITE); px = x; py = y; }
+        if (i) { cv_line(px, py, x, y, shade(c, 0.75f)); cv_line(px + o, py, x + o, y, shade(c, o > 1 ? 0.45f : 0.75f)); } if (i % 10 == 0) cv_rect(x - 1, y - 1, 4, 4, th_hi); px = x; py = y; }
 }
 static void pic_zap(uint16_t c)              /* the sine, folded. SHAPE: how many times; TONE: how many cycles; MOVE: it falls across the screen; DIRT: in steps */
 {
@@ -2160,7 +2192,7 @@ static void pic_kick(uint16_t c)             /* one disc, hit. TONE: its size; M
     int32_t i, n = 1 + (int32_t)(KM * 4.9f), s = (int32_t)(KS * (24.0f + 84.0f * ui.lv));
     for (i = 0; i < n; i++) ring(72.0f - (float)i * 9.0f, shade(c, 0.36f - 0.05f * (float)i), 0, i * 300);
     ring(8.0f + 16.0f * KT + (26.0f + 26.0f * KT) * ui.lv, shade(c, 0.45f + 0.55f * ui.lv), 1, 7);
-    if (s > 3) { cv_rect(120 - s, 117, 2 * s, 3, C_WHITE); cv_rect(119, 118 - s * 6 / 10, 3, s * 12 / 10, C_WHITE); }
+    if (s > 3) { cv_rect(120 - s, 117, 2 * s, 3, th_hi); cv_rect(119, 118 - s * 6 / 10, 3, s * 12 / 10, th_hi); }
 }
 static void pic_snare(uint16_t c)            /* the wires under the skin. SHAPE: how loose; TONE: how fine; MOVE: the skin gives; DIRT: some break */
 {
@@ -2381,15 +2413,15 @@ static void pic_env(uint16_t c)
     for (k = 2; k < 4; k++) if (Y[k] > y0 + 8 || d) for (i = y0; i < Y[k] - 4; i += 6) cv_rect(X[k] - 1, i, 2, 2, shade(c, 0.4f));
     cv_rect(13, y1, 216, 2, shade(c, 0.35f));
     for (k = 0; k < 4; k++) dots(X[k], Y[k], X[k + 1], Y[k + 1], ce);
-    for (k = 1; k < 5; k++) { int32_t hot = !fil && ui.hot[d ? (k == 1 ? 0 : k == 2 ? 2 : k == 3 ? 1 : 3) : k == 4 ? 3 : k - 1] > 0.1f; if (d && k == 4) continue; cv_rect(X[k] - 4, Y[k] - 4, 9, 9, hot ? C_WHITE : ce); cv_rect(X[k] - 1, Y[k] - 1, 3, 3, C_BLACK); }
+    for (k = 1; k < 5; k++) { int32_t hot = !fil && ui.hot[d ? (k == 1 ? 0 : k == 2 ? 2 : k == 3 ? 1 : 3) : k == 4 ? 3 : k - 1] > 0.1f; if (d && k == 4) continue; cv_rect(X[k] - 4, Y[k] - 4, 9, 9, hot ? th_hi : ce); cv_rect(X[k] - 1, Y[k] - 1, 3, 3, C_BLACK); }
     if (f > 0.6f) for (k = 0; k < 4; k++) big(6 + k * 58, y1 + 7, (d ? DN : EN)[k], 2, shade(c, 0.6f));
     /* the filter: what goes through, moving as the envelope moves it; its type; how much envelope */
-    frame(5, f0, 112, fh, fil && (ui.hot[0] > 0.1f || ui.hot[1] > 0.1f) ? C_WHITE : cf); frame(121, f0, 52, fh, fil && ui.hot[2] > 0.1f ? C_WHITE : cf);
+    frame(5, f0, 112, fh, fil && (ui.hot[0] > 0.1f || ui.hot[1] > 0.1f) ? th_hi : cf); frame(121, f0, 52, fh, fil && ui.hot[2] > 0.1f ? th_hi : cf);
     if (tk[g.trk].level > 0.004f && flt_on(g.trk)) flt_curve(10, 102, f0 + fh - 4, fh - 9, tk[g.trk].fq, q[2], flt_kk(q[1]), 0, shade(c, 0.34f));
     flt_curve(10, 102, f0 + fh - 4, fh - 9, (float)q[0], q[2], flt_kk(q[1]), cf, 0);
-    if (fh > 60) { flt_curve(127, 40, f0 + fh - 24, fh - 34, 64.0f, q[2], 1.0f, shade(c, 0.6f), 0); big(147 - big_w(FL_NAME[q[2]], 2) / 2, f0 + fh - 16, FL_NAME[q[2]], 2, C_WHITE); }
+    if (fh > 60) { flt_curve(127, 40, f0 + fh - 24, fh - 34, 64.0f, q[2], 1.0f, shade(c, 0.6f), 0); big(147 - big_w(FL_NAME[q[2]], 2) / 2, f0 + fh - 16, FL_NAME[q[2]], 2, th_hi); }
     else big(147 - big_w(FL_NAME[q[2]], 2) / 2, f0 + fh / 2 - 5, FL_NAME[q[2]], 2, cf);
-    { int32_t r = 13 + (int32_t)(10.0f * f), x = 205, y = f0 + fh / 2 - (int32_t)(3.0f * f); float a = ((float)q[3] - 64.0f) / 127.0f * 0.75f; uint16_t w = fil && ui.hot[3] > 0.1f ? C_WHITE : cf;
+    { int32_t r = 13 + (int32_t)(10.0f * f), x = 205, y = f0 + fh / 2 - (int32_t)(3.0f * f); float a = ((float)q[3] - 64.0f) / 127.0f * 0.75f; uint16_t w = fil && ui.hot[3] > 0.1f ? th_hi : cf;
       for (i = -24; i <= 24; i++) { float u = (float)i / 64.0f; int32_t in = a >= 0.0f ? u >= 0.0f && u <= a : u <= 0.0f && u >= a; cv_rect(x + (int32_t)(fm_sin_turns(u + 1.0f) * (float)r) - 1, y - (int32_t)(fm_sin_turns(u + 1.25f) * (float)r) - 1, 3, 3, in ? w : shade(c, 0.3f)); }
       dots(x, y, x + (int32_t)(fm_sin_turns(a + 1.0f) * (float)r * 0.62f), y - (int32_t)(fm_sin_turns(a + 1.25f) * (float)r * 0.62f), w);
       if (fh > 60) { cv_rect(181, y + r + 3, 8, 2, shade(c, 0.6f)); cv_rect(221, y + r + 3, 8, 2, shade(c, 0.6f)); cv_rect(224, y + r, 2, 8, shade(c, 0.6f)); } }
@@ -2429,7 +2461,7 @@ static int32_t value(uint32_t k)                      /* what knob k holds on th
     switch (GLO_K(ui.page, k)) {
     case 0: return (g.bpm - 60) * 127 / 140; case 1: return g.swing; case 2: return gx[GX_HUMAN]; case 3: return (g.shift + 24) * 127 / 48;
     case 4: return gx[GX_FILTER]; case 5: return gx[GX_GLUE]; case 6: return gx[GX_ECHO] * 127 / (NECHO - 1); case 7: return gx[GX_ROOM];
-    case 8: return gx[GX_CLICK] * 127; case 9: return g.chan * 127 / 9; case 10: return cfg_glow * 127; default: return cfg_start * 127 / 2; }
+    case 8: return gx[GX_CLICK] * 127; case 9: return g.chan * 127 / 9; case 10: return cfg_glow * 127; case 12: return cfg_th[0] * 127 / (int32_t)(NTHEME - 1u); case 13: return cfg_th[1] * 127 / 3; case 14: return cfg_th[2] * 127 / 2; case 15: return cfg_th[3] * 127 / 3; default: return cfg_start * 127 / 2; }
 }
 static void note_text(int32_t n, char *b)
 {
@@ -2475,6 +2507,10 @@ static void value_text(uint32_t k, char *b)
         case 9: if (g.chan) num(g.chan, b); else txt(b, "ALL"); break;
         case 10: txt(b, cfg_glow ? "ON" : "OFF"); break;
         case 11: txt(b, START_N[cfg_start % 3u]); break;
+        case 12: txt(b, TH_NAME[cfg_th[0]]); break;
+        case 13: num(cfg_th[1] + 1, b); break;
+        case 14: txt(b, SCR_N[cfg_th[2]]); break;
+        case 15: txt(b, FONT_N[cfg_th[3]]); break;
         default: num(value(k), b); }
     else num(value(k), b);
 }
@@ -2492,7 +2528,7 @@ static void pic_lfo(uint16_t c)              /* two turns of the wave, and where
         y = 118 - (int32_t)(w * d);
         cv_rect(i * 4, y < last && i ? y : last < y && i ? last : y, 4, (y > last ? y - last : last - y) * (i ? 1 : 0) + 4, shade(c, 0.5f));
         cv_rect(i * 4, y, 4, 4, c);
-        if (on) { cv_rect(i * 4, 50, 4, 138, shade(C_UI, 0.5f)); cv_rect(i * 4 - 3, y - 3, 10, 10, C_WHITE); }
+        if (on) { cv_rect(i * 4, 50, 4, 138, shade(C_UI, 0.5f)); cv_rect(i * 4 - 3, y - 3, 10, 10, th_hi); }
         last = y;
     }
 }
@@ -2511,10 +2547,10 @@ static void pic_arp(uint16_t c)              /* the phrase as it will be played:
         if (k < 0) { cv_rect((x + x1) / 2 - 1, 172, 2, 2, shade(c, 0.4f)); continue; }
         h = 4 + (acc ? arpx[g.trk][AX_ACC] / 14 : 0); y = 168 - k * 106 / (n > 1 ? n - 1 : 1); if (y < 52 + h) y = 52 + h;
         k = (x1 - x) * (30 + p[3]) / 157; if (k < 2) k = 2;
-        cv_rect(x + (i & 1u ? arpx[g.trk][AX_SWING] * (x1 - x - k) / 127 : 0), y - h + 4, k, h, !p[0] ? shade(c, 0.3f) : at == now ? C_WHITE : c);
+        cv_rect(x + (i & 1u ? arpx[g.trk][AX_SWING] * (x1 - x - k) / 127 : 0), y - h + 4, k, h, !p[0] ? shade(c, 0.3f) : at == now ? th_hi : c);
     }
-    if (len > 32u) for (i = 0; i * 32u < len; i++) cv_rect(4 + (int32_t)i * 12, 183, 10, 4, i == off / 32u ? C_WHITE : shade(c, 0.35f));      /* the pages of a long one */
-    if (arpx[g.trk][AX_HOLD]) big(236 - big_w("HOLD", 2), 182, "HOLD", 2, live ? C_WHITE : shade(c, 0.6f));
+    if (len > 32u) for (i = 0; i * 32u < len; i++) cv_rect(4 + (int32_t)i * 12, 183, 10, 4, i == off / 32u ? th_hi : shade(c, 0.35f));      /* the pages of a long one */
+    if (arpx[g.trk][AX_HOLD]) big(236 - big_w("HOLD", 2), 182, "HOLD", 2, live ? th_hi : shade(c, 0.6f));
 }
 
 /* the four tracks as lanes: the one shown is open, its notes at their pitch; the others stay in sight, thin */
@@ -2525,7 +2561,7 @@ static void pic_seq(uint32_t now)
     float jit = now - ui.vary_t < 260u ? 1.0f - (float)(now - ui.vary_t) / 260.0f : 0.0f;
     for (m = TP0; m < TP0 + TPN; m++) {
         int32_t h = (TPN < PGT ? 18 : 8) + (int32_t)(ui.lane[m] * (TPN < PGT ? 60.0f : 66.0f)), lo = 127, hi = 0, len = g.len[g.pat][m], me = m == g.trk, off = len > pg ? pg : 0, pos = tk[m].pos - off, nh = (h < 12 ? 2 : 3) + (int32_t)(ui.lane[m] * 4.0f);
-        uint16_t c = g.mute[m] ? RGB(56, 56, 58) : me ? MC(m) : RGB(132, 131, 136);
+        uint16_t c = g.mute[m] ? GR(56, 56, 58) : me ? MC(m) : GR(132, 131, 136);
         for (i = 0; i < (uint32_t)len; i++) { const step_t *s = stp(m, i); if (s->on) for (k = 0; k < 4u; k++) if (s->note[k] >= 0) { lo = lo < s->note[k] ? lo : s->note[k]; hi = hi > s->note[k] ? hi : s->note[k]; } }
         if (hi < lo) lo = hi = 60;
         if (hi - lo < 7) { lo -= drum(m) ? 4 : 2; hi = lo + 9; }
@@ -2540,7 +2576,7 @@ static void pic_seq(uint32_t now)
             uint16_t cc;
             if (!s->on) continue;
             w = s->len > 1 ? (s->len + (int32_t)i > PG16 ? PG16 - (int32_t)i : s->len) * 15 - 2 : 13;
-            cc = (int32_t)i == pos ? C_WHITE : shade(c, (0.35f + 0.65f * s->vel / 127.0f) * (s->chance < 127u ? 0.6f : 1.0f));
+            cc = (int32_t)i == pos ? th_hi : shade(c, (0.35f + 0.65f * s->vel / 127.0f) * (s->chance < 127u ? 0.6f : 1.0f));
             for (k = 0; k < (mono(m) ? 1u : 4u); k++) {
                 int32_t yy;
                 if (s->note[k] < 0) continue;
@@ -2549,10 +2585,10 @@ static void pic_seq(uint32_t now)
                 if (s->rep > 1) for (r = 0; r < s->rep; r++) cv_rect(x + r * 13 / s->rep, yy, 13 / s->rep - 1, nh, cc);
                 else cv_rect(s->slide ? x - 7 : x, yy, s->slide ? w + 7 : w, nh, cc);
             }
-            if (me && (s->tone || s->move)) cv_rect(x + 5, y + h - 3, 3, 3, C_WHITE);
+            if (me && (s->tone || s->move)) cv_rect(x + 5, y + h - 3, 3, 3, th_hi);
         }
         if (me) {                            /* the step under the knobs */
-            int32_t x = ui.sel % PG16 * 15 + 1; uint16_t sc = recording ? C_HOT : C_WHITE;
+            int32_t x = ui.sel % PG16 * 15 + 1; uint16_t sc = recording ? C_HOT : th_hi;
             cv_rect(x - 1, y - 1, 15, 1, sc); cv_rect(x - 1, y + h, 15, 1, sc); cv_rect(x - 1, y, 1, h, sc); cv_rect(x + 13, y, 1, h, sc);
         }
         y += h + 2;
@@ -2582,24 +2618,24 @@ static void intro_draw(uint32_t ms)
     static const char *const W = "VITXLIE";
     float t = (float)ms * 0.001f, k, out = ease((t - 4.15f) / 0.5f);
     int32_t i, j, x, y, e, u = 8, x0 = 12, y0 = 104;
-    if (t < 0.9f) { i = (int32_t)(120.0f * ease(t / 0.55f)); cv_rect(120 - i, 123, 2 * i, 2, C_WHITE); }       /* a line */
+    if (t < 0.9f) { i = (int32_t)(120.0f * ease(t / 0.55f)); cv_rect(120 - i, 123, 2 * i, 2, th_hi); }       /* a line */
     if (t > 0.45f) for (j = 0; j < 16; j++) for (i = 0; i < 16; i++) {      /* a field of points; the wave lights those it passes */
         float dx = (float)(i * 16 + 8 - 120), dy = (float)(j * 16 + 8 - 124), w = (t - 0.45f) * 170.0f - fm_sqrtf(dx * dx + dy * dy), b; uint16_t c;
         if (w < 0.0f || (j > 3 && j < 11)) continue;
         c = wash(t, i * 16 + 8, j * 16 + 8, &e); b = 0.13f + 0.5f * fm_expf(-w * 0.03f);
-        if (e >= 0 && e < 60 && t > 1.45f) cv_rect(i * 16 + 7, j * 16 + 7, 2, 2, shade(c, 0.95f - (float)e * 0.012f)); else cv_rect(i * 16 + 7, j * 16 + 7, 2, 2, shade(C_WHITE, b));
+        if (e >= 0 && e < 60 && t > 1.45f) cv_rect(i * 16 + 7, j * 16 + 7, 2, 2, shade(c, 0.95f - (float)e * 0.012f)); else cv_rect(i * 16 + 7, j * 16 + 7, 2, 2, shade(th_hi, b));
     }
     for (i = 0; W[i]; i++) for (j = 0; j < 15; j++) {      /* the name: each block comes in on its own, white, and takes the colour */
         float d = 0.5f + 0.045f * (float)i + 0.4f * hash1(i * 15 + j), a = ease((t - d) / 0.45f), from = hash1(i * 15 + j + 77) < 0.5f ? -150.0f : 150.0f;
         if (!(block(W[i]) >> (14 - j) & 1u) || t < d) continue;
         x = x0 + i * 32 + j % 3 * u; y = y0 + j / 3 * u + (int32_t)(from * (1.0f - a));
-        if (a < 0.98f) { int32_t tail = (int32_t)(60.0f * (1.0f - a)); cv_rect(x + 3, from < 0.0f ? y - tail : y + u, 2, tail, shade(C_WHITE, 0.4f)); cv_rect(x, y, u, u, C_WHITE); }
+        if (a < 0.98f) { int32_t tail = (int32_t)(60.0f * (1.0f - a)); cv_rect(x + 3, from < 0.0f ? y - tail : y + u, 2, tail, shade(th_hi, 0.4f)); cv_rect(x, y, u, u, th_hi); }
         else cv_rect(x, y, u, u, wash(t, x, y, &e));
     }
     if (t > 1.3f) {                          /* what goes with it: white, still */
-        k = ease((t - 1.3f) / 0.45f); cv_rect(84, 92, (int32_t)(144.0f * k), 2, C_WHITE); cv_rect(12, 152, (int32_t)(216.0f * k), 2, shade(C_WHITE, 0.45f));
-        cv_rect(12, 66, (int32_t)(68.0f * k), 28, C_WHITE); if (k > 0.9f) big(16, 70, "DARK", 4, C_BLACK);
-        k = ease((t - 1.6f) / 0.4f); if (t > 1.6f) big(228 - big_w("BY DROPTA", 3), 162 + (int32_t)(8.0f * (1.0f - k)), "BY DROPTA", 3, k > 0.97f ? C_WHITE : shade(C_WHITE, k));
+        k = ease((t - 1.3f) / 0.45f); cv_rect(84, 92, (int32_t)(144.0f * k), 2, th_hi); cv_rect(12, 152, (int32_t)(216.0f * k), 2, shade(th_hi, 0.45f));
+        cv_rect(12, 66, (int32_t)(68.0f * k), 28, th_hi); if (k > 0.9f) big(16, 70, "DARK", 4, C_BLACK);
+        k = ease((t - 1.6f) / 0.4f); if (t > 1.6f) big(228 - big_w("BY DROPTA", 3), 162 + (int32_t)(8.0f * (1.0f - k)), "BY DROPTA", 3, k > 0.97f ? th_hi : shade(th_hi, k));
     }
     if (t > 4.15f) {                         /* and one last wave takes it all away */
         for (j = 0; j < 30; j++) { x = (int32_t)(out * 380.0f) - j * 4; if (x <= 0) continue; cv_rect(0, j * 8, x > 240 ? 240 : x, 8, C_BLACK); if (x < 240) cv_rect(x, j * 8, 6, 8, MCM(M_HOOVER)); }
@@ -2622,7 +2658,7 @@ static void strip(uint16_t c)                      /* the four knobs, along the 
             if (up > 18) big(x + (56 - big_w(b, 4)) / 2, 178, b, 4, C_INK);
         }
         big(x + 1, 207, n, 2, up ? C_INK : c);
-        if ((IS_SEQ(ui.page) || ui.page == PG_LFO || ui.page == PG_ARP || ui.page >= PG_SCALE) && !up) { value_text(k, b); big(x + 1, 223, b, 2, C_WHITE); }
+        if ((IS_SEQ(ui.page) || ui.page == PG_LFO || ui.page == PG_ARP || ui.page >= PG_SCALE) && !up) { value_text(k, b); big(x + 1, 223, b, 2, th_hi); }
         else { cv_rect(x + 2, 224, 50, 5, up ? shade(MC(g.trk), 0.62f) : shade(c, 0.22f)); cv_rect(x + 2, 224, f, 5, up ? C_INK : c); }
     }
 }
@@ -2632,7 +2668,7 @@ static void pic_scale(void)                  /* a piano's octave, C to C. In the
     static const char *const N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
     static const uint8_t W[8] = {0, 2, 4, 5, 7, 9, 11, 0};
     enum { X0 = 10, PX = 28, KW = 25, Y0 = 80, MID = 142, END = 192, CUT = 8 };      /* a white key every PX; CUT: what a black one takes of each neighbour */
-    uint16_t me = MC(g.trk), lit = RGB(176, 175, 182), dim = RGB(44, 43, 50);
+    uint16_t me = MC(g.trk), lit = GR(176, 175, 182), dim = GR(44, 43, 50);
     int32_t i, o[4], x, y, a, w, in = 0, held = 0, ch = 0; uint32_t k, c = expand(g.trk, 60 + g.root, o); char b[8];
     for (k = 0; k < NV; k++) if (tk[g.trk].v[k].gate) held |= 1 << ((tk[g.trk].v[k].note + 120) % 12);
     if (!g.scale) in = 0xFFF; else for (k = 0; k < SC_N[g.scale]; k++) in |= 1 << ((SC[g.scale][k] + g.root) % 12);
@@ -2643,12 +2679,12 @@ static void pic_scale(void)                  /* a piano's octave, C to C. In the
     for (i = 0; i < 12; i++) {
         int32_t n = (i + g.root) % 12, m = c > 1u ? ch : in;
         if (!(m >> n & 1) || !g.scale && c < 2u) continue;
-        big(x, 57, N[n], 2, i ? held >> n & 1 ? C_WHITE : C_UI : me); x += big_w(N[n], 2) + 8; a = 1;
+        big(x, 57, N[n], 2, i ? held >> n & 1 ? th_hi : C_UI : me); x += big_w(N[n], 2) + 8; a = 1;
     }
     if (!a) big(10, 57, "ALL NOTES", 2, C_UI);
     txt(b, "OCT "); if (g.chord && mono(g.trk) && !drum(g.trk)) txt(b, "MONO"); else if (ui.oct > 0) { b[4] = '+'; num(ui.oct, b + 5); } else num(ui.oct, b + 4);
-    if (x < 190) big(229 - big_w(b, 2), 57, b, 2, C_WHITE);
-#define KEYC(n) (held >> (n) & 1 ? C_WHITE : (n) == g.root ? me : in >> (n) & 1 ? lit : dim)
+    if (x < 190) big(229 - big_w(b, 2), 57, b, 2, th_hi);
+#define KEYC(n) (held >> (n) & 1 ? th_hi : (n) == g.root ? me : in >> (n) & 1 ? lit : dim)
     for (i = 0; i < 8; i++) {
         int32_t n = W[i], l = i && i != 3 && i != 7, r = i != 2 && i < 6; uint16_t q = KEYC(n);        /* a black key at its left, at its right */
         x = X0 + i * PX; y = held >> n & 1 ? 3 : 0;
@@ -2656,10 +2692,10 @@ static void pic_scale(void)                  /* a piano's octave, C to C. In the
         if (!i) { cv_rect(x, Y0 + y, 3, 3, C_BLACK); cv_rect(x, END - 3, 3, 3, C_BLACK); }
         if (i == 7) { cv_rect(x + KW - 3, Y0 + y, 3, 3, C_BLACK); cv_rect(x + KW - 3, END - 3, 3, 3, C_BLACK); }
         if (c > 1u && ch >> n & 1) cv_rect(x + 9, 152, 7, 7, C_BLACK);
-        big(x + 8, 170, N[n], 3, in >> n & 1 ? C_BLACK : RGB(104, 103, 112));
+        big(x + 8, 170, N[n], 3, in >> n & 1 ? C_BLACK : GR(104, 103, 112));
         if (r) {                             /* the black one: a gap, with a key in it only when it is in the scale */
             n = (n + 1) % 12; a = x + KW - CUT + 3; w = 2 * CUT + PX - KW - 6;
-            if ((in | held) >> n & 1) { cv_rect(a, Y0 + (held >> n & 1 ? 3 : 0), w, MID - Y0 - 3 - (held >> n & 1 ? 3 : 0), held >> n & 1 ? C_WHITE : n == g.root ? me : shade(C_UI, 0.62f)); if (c > 1u && ch >> n & 1) cv_rect(a + w / 2 - 3, MID - 14, 7, 7, C_BLACK); }
+            if ((in | held) >> n & 1) { cv_rect(a, Y0 + (held >> n & 1 ? 3 : 0), w, MID - Y0 - 3 - (held >> n & 1 ? 3 : 0), held >> n & 1 ? th_hi : n == g.root ? me : shade(C_UI, 0.62f)); if (c > 1u && ch >> n & 1) cv_rect(a + w / 2 - 3, MID - 14, 7, 7, C_BLACK); }
         }
     }
 #undef KEYC
@@ -2669,13 +2705,13 @@ static void pic_mix(void)                    /* eight faders, each with its soun
     static const char *const N[NMACH] = {"REE", "ACD", "PSY", "EBM", "PNK", "RMB", "HYP", "STB", "HVR", "CLD", "MTL", "ZAP", "KCK", "SNR", "CLP", "HAT", "TOM", "PRC", "OPN", "CRS", "SUB", "GRL"};
     uint32_t t, i, few = TPN < PGT; int32_t x, h, l, w = few ? 58 : 30, d = few ? 18 : 10, o = few ? 20 : 9;      /* (four of them: each over its knob, with the whole of its name) */
     for (t = TP0; t < TP0 + TPN; t++) {
-        uint32_t off = g.mute[t]; uint16_t c = off ? RGB(70, 68, 78) : MC(t), q = off ? RGB(112, 110, 120) : c; const char *nm = few ? M_NAME[MACH(t)] : N[MACH(t)];
+        uint32_t off = g.mute[t]; uint16_t c = off ? GR(70, 68, 78) : MC(t), q = off ? GR(112, 110, 120) : c; const char *nm = few ? M_NAME[MACH(t)] : N[MACH(t)];
         x = (int32_t)(t - TP0) * w + (few ? 4 : 1); h = g.level[t] * 90 / 127; l = off ? 0 : (int32_t)(fm_minf(1.0f, tk[t].level * g.level[t] / 80.0f) * (float)h);
         if (t == g.trk) cv_rect(x, 47, w - 2, 150, shade(C_UI, 0.22f));
         cv_rect(x + o, 52, d, 90, shade(c, 0.14f)); cv_rect(x + o, 142 - h, d, h, shade(c, 0.4f));
         for (i = 0; (int32_t)i < l; i += 4) cv_rect(x + o, 139 - (int32_t)i, d, 3, c);
-        cv_rect(x + o - 5, 140 - h, d + 10, 4, off ? c : C_WHITE);
-        cv_rect(x + 3, 151, w - 8, 2, shade(c, 0.35f)); cv_rect(x + 3 + pan[t] * (w - 11) / 127, 149, 3, 6, off ? c : C_WHITE);
+        cv_rect(x + o - 5, 140 - h, d + 10, 4, off ? c : th_hi);
+        cv_rect(x + 3, 151, w - 8, 2, shade(c, 0.35f)); cv_rect(x + 3 + pan[t] * (w - 11) / 127, 149, 3, 6, off ? c : th_hi);
         big(few ? x + (w - 2 - big_w(nm, 2)) / 2 : x + 3, 163, nm, 2, q); l = few ? x + 15 : x;
         if (off) big(l + 3, 182, "OFF", 2, q); else { cv_rect(l + 2, 179, 24, 16, c); big(l + 7, 182, "ON", 2, C_INK); }
     }
@@ -2683,7 +2719,7 @@ static void pic_mix(void)                    /* eight faders, each with its soun
 static void plate(int32_t *x, const char *btn, const char *what)      /* a button's name in its plate, and what it does */
 {
     int32_t w = big_w(btn, 2);
-    cv_rect(*x, 183, w + 6, 14, C_UI); big(*x + 3, 185, btn, 2, C_BLACK); *x += w + 10; big(*x, 185, what, 2, C_WHITE); *x += big_w(what, 2) + 9;
+    cv_rect(*x, 183, w + 6, 14, C_UI); big(*x + 3, 185, btn, 2, C_BLACK); *x += w + 10; big(*x, 185, what, 2, th_hi); *x += big_w(what, 2) + 9;
 }
 static void pic_save(uint32_t now)           /* the eight projects, each with its steps in its machines' colours, and the one chosen in full */
 {
@@ -2694,17 +2730,17 @@ static void pic_save(uint32_t now)           /* the eight projects, each with it
     else if (unsaved) big(230 - big_w("NOT SAVED", 2), 9, "NOT SAVED", 2, shade(C_UI, 0.7f));
     for (i = 0; i < NPROJ; i++) {
         x = 6 + (int32_t)(i % 4u) * 58; y = 28 + (int32_t)(i / 4u) * 46; h = proj(i);
-        cv_rect(x, y, 54, 42, i == ui.pslot ? C_WHITE : shade(C_UI, 0.22f)); cv_rect(x + 2, y + 2, 50, 38, C_BLACK);
+        cv_rect(x, y, 54, 42, i == ui.pslot ? th_hi : shade(C_UI, 0.22f)); cv_rect(x + 2, y + 2, 50, 38, C_BLACK);
         num((int32_t)i + 1, b);
-        if ((int32_t)i == slot) { cv_rect(x + 2, y + 2, 12, 14, C_UI); big(x + 5, y + 4, b, 2, C_BLACK); } else big(x + 5, y + 4, b, 2, h ? C_WHITE : shade(C_UI, 0.5f));
+        if ((int32_t)i == slot) { cv_rect(x + 2, y + 2, 12, 14, C_UI); big(x + 5, y + 4, b, 2, C_BLACK); } else big(x + 5, y + 4, b, 2, h ? th_hi : shade(C_UI, 0.5f));
         if (!h) { cv_rect(x + 22, y + 22, 10, 2, shade(C_UI, 0.4f)); continue; }
         num(h->g.bpm, b); big(x + 50 - big_w(b, 2), y + 4, b, 2, shade(C_UI, 0.8f));
         for (t = 0; t < NT; t++) for (k = 0; k < 16u; k++) if (h->on[t] >> k & 1u) cv_rect(x + 3 + (int32_t)k * 3, y + 16 + (int32_t)t * 2, 2, 1, MCM(h->g.mach[t]));
     }
     h = proj(ui.pslot); q = (int32_t)ui.pslot == slot || !h ? &g : &h->g;          /* an empty slot: what would be saved there */
-    big(10, 124, q->name, 4, h ? C_WHITE : shade(C_UI, 0.8f));
+    big(10, 124, q->name, 4, h ? th_hi : shade(C_UI, 0.8f));
     if (q == &g && now - ui.hot_t[1] < 2500u && ui.hot_t[1] | ui.hot_t[2]) cv_rect(10 + ui.cursor * 16, 146, 12, 2, C_HOT);
-    if (!h) big(230 - big_w("EMPTY", 2), 124, "EMPTY", 2, shade(C_UI, 0.7f)); else { num(q->bpm, b); big(204 - big_w(b, 3), 124, b, 3, C_WHITE); big(208, 129, "BPM", 2, shade(C_UI, 0.8f)); }
+    if (!h) big(230 - big_w("EMPTY", 2), 124, "EMPTY", 2, shade(C_UI, 0.7f)); else { num(q->bpm, b); big(204 - big_w(b, 3), 124, b, 3, th_hi); big(208, 129, "BPM", 2, shade(C_UI, 0.8f)); }
     for (t = 0; t < NT; t++) big(10 + (int32_t)(t % 4u) * 57, 148 + (int32_t)(t / 4u) * 11, M_NAME[q->mach[t]], 2, shade(MCM(q->mach[t]), h ? 1.0f : 0.45f));
     x = 8;
     if (ui.ask && now - ui.ask_t < 3000u) big(10, 185, ASK[ui.ask], 2, C_HOT);
@@ -2728,8 +2764,8 @@ static void battery(uint32_t now)            /* standing under BPM. A bolt with 
     if (v > 3) low = 0; else if (q < 20u) low = 1; else if (q > 25u) low = 0;       /* (once low, a small rise does not take the warning away) */
     c = !low ? C_UI : now / 450u & 1u ? shade(C_HOT, 0.25f) : C_HOT;
     cv_rect(222, 27, 4, 2, c); cv_rect(219, 29, 10, 15, c); cv_rect(220, 30, 8, 13, C_BLACK);
-    if (v > 3) { for (j = 0; j < 7; j++) for (i = 0; i < 5; i++) if (BOLT[j] >> (4 - i) & 1) cv_rect(222 + i, 33 + j, 1, 1, C_WHITE); return; }
-    i = ((int32_t)q * 11 + 50) / 100; if (i < 2) i = 2; cv_rect(221, 42 - i, 6, i, low ? c : C_WHITE);
+    if (v > 3) { for (j = 0; j < 7; j++) for (i = 0; i < 5; i++) if (BOLT[j] >> (4 - i) & 1) cv_rect(222 + i, 33 + j, 1, 1, th_hi); return; }
+    i = ((int32_t)q * 11 + 50) / 100; if (i < 2) i = 2; cv_rect(221, 42 - i, 6, i, low ? c : th_hi);
 }
 static int warns(const char *m)              /* red is for what is lost or did not work */
 {
@@ -2741,23 +2777,23 @@ static int warns(const char *m)              /* red is for what is lost or did n
 static void pic_trk(void)                    /* EDIT is down: the twelve, as the white keys have them */
 {
     uint32_t t; int32_t x, y; char b[4];
-    big(11, 11, "EDIT + KEY", 3, C_WHITE);
+    big(11, 11, "EDIT + KEY", 3, th_hi);
     for (t = 0; t < NT; t++) {
-        int me = t == g.trk, off = g.mute[t]; uint16_t c = MC(t), q = me ? C_BLACK : off ? RGB(128, 126, 136) : c; const char *n = M_NAME[MACH(t)];
+        int me = t == g.trk, off = g.mute[t]; uint16_t c = MC(t), q = me ? C_BLACK : off ? GR(128, 126, 136) : c; const char *n = M_NAME[MACH(t)];
         x = 4 + (int32_t)(t % 4u) * 59; y = 38 + (int32_t)(t / 4u) * 67;
-        cv_rect(x, y, 55, 62, me ? c : off ? RGB(20, 20, 24) : shade(c, 0.2f));
-        num((int32_t)t + 1, b); big(x + 5, y + 6, b, 3, me ? C_BLACK : off ? RGB(128, 126, 136) : C_WHITE);
-        big(x + 5, y + 30, n, 2, q); big(x + 5, y + 46, off ? "OFF" : "ON", 2, me ? C_BLACK : off ? RGB(84, 82, 92) : C_WHITE);
+        cv_rect(x, y, 55, 62, me ? c : off ? GR(20, 20, 24) : shade(c, 0.2f));
+        num((int32_t)t + 1, b); big(x + 5, y + 6, b, 3, me ? C_BLACK : off ? GR(128, 126, 136) : th_hi);
+        big(x + 5, y + 30, n, 2, q); big(x + 5, y + 46, off ? "OFF" : "ON", 2, me ? C_BLACK : off ? GR(84, 82, 92) : th_hi);
     }
 }
 static void pic_glo(uint32_t now)            /* GLO is down: what each button does with it, and how long until another song */
 {
     static const char *const B[6] = {"HOME", "SEQ", "ARP", "OCT", "SEL", "REC"}, *const W[6] = {"NEW SOUNDS", "NEW BEAT", "GROOVE", "LENGTH - +", "UNDO", "CLEAR ALL"};
     int32_t i, w = (int32_t)((now - ui.glo_t) * 218u / GLO_MS);
-    for (i = 0; i < 6; i++) { cv_rect(11, 9 + i * 29, 58, 24, i == 5 ? shade(C_HOT, 0.8f) : C_UI); big(40 - big_w(B[i], 3) / 2, 14 + i * 29, B[i], 3, C_BLACK); big(84, 14 + i * 29, W[i], 3, C_WHITE); }
+    for (i = 0; i < 6; i++) { cv_rect(11, 9 + i * 29, 58, 24, i == 5 ? shade(C_HOT, 0.8f) : C_UI); big(40 - big_w(B[i], 3) / 2, 14 + i * 29, B[i], 3, C_BLACK); big(84, 14 + i * 29, W[i], 3, th_hi); }
     cv_rect(11, 184, 218, 1, shade(C_UI, 0.4f));
-    big(11, 196, "HOLD", 2, C_UI); big(229 - big_w("NEW SONG", 2), 196, "NEW SONG", 2, C_WHITE);
-    cv_rect(11, 216, 218, 10, shade(C_UI, 0.22f)); cv_rect(11, 216, w > 218 ? 218 : w, 10, C_WHITE);
+    big(11, 196, "HOLD", 2, C_UI); big(229 - big_w("NEW SONG", 2), 196, "NEW SONG", 2, th_hi);
+    cv_rect(11, 216, 218, 10, shade(C_UI, 0.22f)); cv_rect(11, 216, w > 218 ? 218 : w, 10, th_hi);
 }
 static int32_t ring_at(uint32_t m, int32_t i) { int32_t len = g.len[g.pat][m]; return (ui.rb + i) % len; }
 static void thin(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t w, uint16_t c)      /* a line, in as few rectangles as it has steps */
@@ -2786,13 +2822,13 @@ static void pic_ring(uint32_t now)
     }
     here = bar && (int32_t)(tick / PG16 * PG16 % 128u) == ui.rb;
     for (i = 0; i < 16; i++) { ring_xy((float)i / 16.0f, (float)RR + 6.0f, &x, &y); cv_rect(x - 1, y - 1, i & 3 ? 2 : 3, i & 3 ? 2 : 3, i & 3 ? shade(C_UI, 0.35f) : C_UI); }
-    for (i = 0; i < 4; i++) { static const uint8_t NX[4] = {120, 222, 120, 18}, NY[4] = {40, 139, 233, 139}; b[0] = (char)('1' + i); b[1] = 0; big(NX[i] - big_w(b, 2) / 2, NY[i] - 5, b, 2, hand >= 0.0f && (int32_t)hand / 4 == i ? C_WHITE : shade(C_UI, 0.6f)); }
-    if (hand >= 0.0f) for (i = 9; i > 0; i--) { int32_t x1, y1; ring_xy((hand - (float)i * 0.12f) / 16.0f, 26.0f, &x, &y); ring_xy((hand - (float)i * 0.12f) / 16.0f, (float)RR, &x1, &y1); thin(x, y, x1, y1, 1, shade(C_WHITE, 0.26f - 0.025f * (float)i)); }
+    for (i = 0; i < 4; i++) { static const uint8_t NX[4] = {120, 222, 120, 18}, NY[4] = {40, 139, 233, 139}; b[0] = (char)('1' + i); b[1] = 0; big(NX[i] - big_w(b, 2) / 2, NY[i] - 5, b, 2, hand >= 0.0f && (int32_t)hand / 4 == i ? th_hi : shade(C_UI, 0.6f)); }
+    if (hand >= 0.0f) for (i = 9; i > 0; i--) { int32_t x1, y1; ring_xy((hand - (float)i * 0.12f) / 16.0f, 26.0f, &x, &y); ring_xy((hand - (float)i * 0.12f) / 16.0f, (float)RR, &x1, &y1); thin(x, y, x1, y1, 1, shade(th_hi, 0.26f - 0.025f * (float)i)); }
     for (j = -NT; j <= NT; j++) {            /* the silent ones first, then those that sound; the one being worked on goes last, over the others */
         uint32_t m = j < 0 ? O[j + NT] : j < NT ? O[j] : g.trk; int32_t sel = m == g.trk; float r = (float)RR; uint16_t c, line;
         if (sel != (j == NT) || (!sel && (g.mute[m] != 0) != (j < 0))) continue;
         for (k = 0; O[k] != m; k++) ; r -= 3.6f * (float)k;
-        c = !g.mute[m] ? MC(m) : sel ? RGB(112, 110, 120) : RGB(36, 35, 42); line = g.mute[m] ? c : shade(c, sel ? 1.0f : 0.55f);
+        c = !g.mute[m] ? MC(m) : sel ? GR(112, 110, 120) : GR(36, 35, 42); line = g.mute[m] ? c : shade(c, sel ? 1.0f : 0.55f);
         for (i = n = 0; i < 16; i++) if (stp(m, (uint32_t)ring_at(m, i))->on) { ring_xy((float)i / 16.0f, r, &X[n], &Y[n]); P[n++] = i; }
         if (sel && n > 2) {                  /* its inside */
             for (i = 0; i < 2 * RR + 8; i++) { lo[i] = 999; hi[i] = -999; }
@@ -2804,27 +2840,48 @@ static void pic_ring(uint32_t now)
         for (i = 0; i < n; i++) {            /* a corner: larger when loud, white as the hand passes */
             const step_t *s = stp(m, (uint32_t)ring_at(m, P[i])); int32_t w = (sel ? 5 : 3) + (s->vel > 100); float age = here && !g.mute[m] ? hand - (float)P[i] : -1.0f;
             if (age < 0.0f && here && !g.mute[m]) age += 16.0f;
-            if (age >= 0.0f && age < 1.8f) { k = w + 8 - (int32_t)(age * 4.4f); cv_rect(X[i] - k / 2, Y[i] - k / 2, k, k, shade(c, 0.6f)); cv_rect(X[i] - w / 2, Y[i] - w / 2, w + 1, w + 1, C_WHITE); }
+            if (age >= 0.0f && age < 1.8f) { k = w + 8 - (int32_t)(age * 4.4f); cv_rect(X[i] - k / 2, Y[i] - k / 2, k, k, shade(c, 0.6f)); cv_rect(X[i] - w / 2, Y[i] - w / 2, w + 1, w + 1, th_hi); }
             else if (sel || !g.mute[m]) cv_rect(X[i] - w / 2, Y[i] - w / 2, w, w, sel ? c : shade(c, 0.85f));
         }
-        if (sel) { uint16_t e = recording ? C_HOT : C_WHITE; ring_xy((float)ui.rp / 16.0f, r, &x, &y); cv_rect(x - 6, y - 6, 13, 1, e); cv_rect(x - 6, y + 6, 13, 1, e); cv_rect(x - 6, y - 6, 1, 13, e); cv_rect(x + 6, y - 6, 1, 13, e); }
+        if (sel) { uint16_t e = recording ? C_HOT : th_hi; ring_xy((float)ui.rp / 16.0f, r, &x, &y); cv_rect(x - 6, y - 6, 13, 1, e); cv_rect(x - 6, y + 6, 13, 1, e); cv_rect(x - 6, y - 6, 1, 13, e); cv_rect(x + 6, y - 6, 1, 13, e); }
     }
-    if (hand >= 0.0f) { int32_t x1, y1; ring_xy(hand / 16.0f, 24.0f, &x, &y); ring_xy(hand / 16.0f, (float)RR + 3.0f, &x1, &y1); thin(x, y, x1, y1, 2, here ? C_WHITE : shade(C_WHITE, 0.45f)); }
+    if (hand >= 0.0f) { int32_t x1, y1; ring_xy(hand / 16.0f, 24.0f, &x, &y); ring_xy(hand / 16.0f, (float)RR + 3.0f, &x1, &y1); thin(x, y, x1, y1, 2, here ? th_hi : shade(th_hi, 0.45f)); }
     for (i = -23; i <= 23; i++) { int32_t w = (int32_t)fm_sqrtf((float)(23 * 23 - i * i)); cv_rect(RCX - w, RCY + i, 2 * w + 1, 1, C_BLACK); }      /* the middle: the tempo */
-    num(ext_clock && ext_step > 0.0f ? (int32_t)(SR * 15.0f / ext_step + 0.5f) : g.bpm, b); big(RCX - big_w(b, 3) / 2, RCY - 11, b, 3, C_WHITE);
-    big(RCX - big_w("BPM", 2) / 2, RCY + 7, "BPM", 2, bar && !(tick & 3u) ? C_WHITE : shade(C_UI, 0.7f));
+    num(ext_clock && ext_step > 0.0f ? (int32_t)(SR * 15.0f / ext_step + 0.5f) : g.bpm, b); big(RCX - big_w(b, 3) / 2, RCY - 11, b, 3, th_hi);
+    big(RCX - big_w("BPM", 2) / 2, RCY + 7, "BPM", 2, bar && !(tick & 3u) ? th_hi : shade(C_UI, 0.7f));
     /* round it: the machine, its bars, the pattern and the step */
     { const char *nm = M_NAME[MACH(g.trk)]; int32_t w = big_w(nm, 4), len = g.len[g.pat][g.trk], np = (len + PG16 - 1) / PG16, on = now - ui.name_t < 700u;
       if (on) cv_rect(4, 4, w + 14, 28, me); big(11, 8, nm, 4, on ? C_BLACK : me); big(11, np > 1 ? 47 : 37, family(MACH(g.trk)), 2, shade(C_UI, 0.8f));
-      for (i = 0; i < np && np > 1; i++) cv_rect(11 + i * 11, 37, 9, 5, i == ui.sel / PG16 ? C_WHITE : shade(C_UI, 0.35f));
-      if (beat_left) { txt(b, "NEW IN "); num(beat_left, b + 7); big(229 - big_w(b, 2), 11, b, 2, C_WHITE); }
-      else if (now - ui.msg_t < 1400u && ui.msg[0]) big(229 - big_w(ui.msg, 2), 11, ui.msg, 2, warns(ui.msg) ? C_HOT : C_WHITE);
-      else { num(ui.sel + 1, b); q = txt_n(b); txt(t, b); t[q] = '/'; num(len, t + q + 1u); big(229 - big_w(t, 2), 11, t, 2, C_WHITE); x = 229 - big_w(t, 2) - 20; b[0] = (char)('A' + g.pat); b[1] = 0; cv_rect(x - 2, 9, 12, 14, C_UI); big(x + 1, 11, b, 2, C_BLACK); }
-      for (k = 0; k < 4; k++) cv_rect(11 + k * 7, 229, 5, 5, k == (ui.rset ? 0 : ui.page - PG_STEP + 1) ? C_WHITE : shade(C_UI, 0.45f));
-      for (k = 0; k < NT; k++) { int32_t px = 137 + k * 7 + k / 4 * 4; uint16_t pc = g.mute[k] ? RGB(58, 56, 66) : MC(k); cv_rect(px, 229, 5, 5, pc); if (g.mute[k]) cv_rect(px + 1, 230, 3, 3, C_BLACK); if (k == (int32_t)g.trk) cv_rect(px, 236, 5, 2, C_WHITE); }
+      for (i = 0; i < np && np > 1; i++) cv_rect(11 + i * 11, 37, 9, 5, i == ui.sel / PG16 ? th_hi : shade(C_UI, 0.35f));
+      if (beat_left) { txt(b, "NEW IN "); num(beat_left, b + 7); big(229 - big_w(b, 2), 11, b, 2, th_hi); }
+      else if (now - ui.msg_t < 1400u && ui.msg[0]) big(229 - big_w(ui.msg, 2), 11, ui.msg, 2, warns(ui.msg) ? C_HOT : th_hi);
+      else { num(ui.sel + 1, b); q = txt_n(b); txt(t, b); t[q] = '/'; num(len, t + q + 1u); big(229 - big_w(t, 2), 11, t, 2, th_hi); x = 229 - big_w(t, 2) - 20; b[0] = (char)('A' + g.pat); b[1] = 0; cv_rect(x - 2, 9, 12, 14, C_UI); big(x + 1, 11, b, 2, C_BLACK); }
+      for (k = 0; k < 4; k++) cv_rect(11 + k * 7, 229, 5, 5, k == (ui.rset ? 0 : ui.page - PG_STEP + 1) ? th_hi : shade(C_UI, 0.45f));
+      for (k = 0; k < NT; k++) { int32_t px = 137 + k * 7 + k / 4 * 4; uint16_t pc = g.mute[k] ? GR(58, 56, 66) : MC(k); cv_rect(px, 229, 5, 5, pc); if (g.mute[k]) cv_rect(px + 1, 230, 3, 3, C_BLACK); if (k == (int32_t)g.trk) cv_rect(px, 236, 5, 2, th_hi); }
       if (recording) cv_rect(11, 212, 8, 8, C_HOT); }
     battery(now);
     strip(C_UI);
+}
+static void grain(uint32_t y0, uint32_t rows)         /* SCAN: every third line is dimmer; DOT: every third column too */
+{
+    uint32_t y, x, st;
+    if (!th_now[2]) return;
+    for (y = 0; y < rows; y++) {
+        uint16_t *p = cv_px + y * 240u; st = (y0 + y) % 3u == 2u ? 1u : th_now[2] == 2u ? 3u : 0u;
+        if (st) for (x = st - 1u; x < 240u; x += st) if (p[x]) { uint32_t q = swap16(p[x]); p[x] = swap16((uint16_t)((q >> 1 & 0x7BEFu) + (q >> 3 & 0x18E3u))); }
+    }
+}
+static void backdrop(uint16_t c)
+{
+    int32_t i, k, low = ui.page != PG_ENV && ui.page != PG_FILT; uint16_t d = shade(th_ui, 0.42f);      /* low: the foot of the picture is free */
+    switch (th_now[0]) {
+    case TH_MONO: cv_rect(11, 47, 218, 1, d); if (low) cv_rect(11, 197, 218, 1, d); break;
+    case TH_CYBER: for (i = 0; i < (low ? 4 : 2); i++) { int32_t x = i & 1 ? 229 : 11, y = i & 2 ? 197 : 48; cv_rect(i & 1 ? x - 14 : x, y - (i & 2 ? 2 : 0), 14, 2, c); cv_rect(i & 1 ? x - 2 : x, i & 2 ? y - 14 : y, 2, 14, c); }
+        if (low) for (i = 0; i < 9; i++) cv_rect(99 + i * 5, 195, 3, 2, shade(c, (float)i < ui.lev * 9.0f ? 0.9f : 0.25f)); break;
+    case TH_CRT: for (i = 0; i < 6; i++) cv_rect(11 + i * 43, 121, 3, 1, d); for (i = 0; i < 6; i++) cv_rect(120, 50 + i * 28, 1, 3, d); break;
+    case TH_HEAT: for (i = 0; i < 21; i++) { k = i < 7 ? 0 : i < 14 ? 1 : 2; cv_rect(233, 192 - i * 7, 4, 6, shade(mix565(RAMP[TH_HEAT - 1][th_now[1]][k * 2], RAMP[TH_HEAT - 1][th_now[1]][k * 2 + 1], (i - k * 7) * 8 / 6), (float)i < ui.lev * 21.0f ? 1.0f : 0.28f)); } break;
+    case TH_ULTRA: for (i = 0; i < 10; i++) for (k = 0; k < 7; k++) cv_rect(11 + i * 24, 51 + k * 24, 2, 2, shade(c, 0.5f)); break;
+    default: break; }
 }
 static void draw_all(uint32_t now)
 {
@@ -2838,16 +2895,18 @@ static void draw_all(uint32_t now)
     if (ui.page == PG_SAVE) { pic_save(now); strip(C_UI); return; }
     if (ui.ring && IS_SEQ(ui.page)) { pic_ring(now); return; }
     if (IS_GLO(ui.page)) {
-        for (k = 0; k < 3u; k++) cv_rect(234, 100 + (int32_t)k * 14, 3, 11, k == GLO_K(ui.page, 0) / 4u ? C_WHITE : shade(C_UI, 0.35f));      /* which of the three */
+        for (k = 0; k < 4u; k++) cv_rect(234, 108 + (int32_t)k * 6, 4, 4, k == GLO_K(ui.page, 0) / 4u ? th_hi : shade(C_UI, 0.35f));      /* which of the four */
         for (k = 0; k < 4u; k++) {
             int32_t y = (int32_t)k * 60, hot = ui.hot[k] > 0.05f;
             if (hot) { cv_rect(0, y, 240, 60, MC(g.trk)); cv_rect(0, y + 54, 240 * clamp(value(k), 0, 127) / 127, 6, C_BLACK); }
             else if (k < 3u) cv_rect(12, y + 59, 216, 1, shade(C_UI, 0.3f));
             big(12, y + 19, K_NAME[ui.page][k], 4, hot ? C_BLACK : C_UI); value_text(k, b);
-            big(228 - big_w(b, 7), y + 12, b, 7, hot ? C_BLACK : C_WHITE);
+            if (ui.page == PG_GLO4 && !hot && !k) for (uint32_t t = 0; t < NT; t++) cv_rect(12 + (int32_t)t * 6, y + 44, 4, 4, MC(t));      /* the machines' colours, as they come out */
+            if (big_w(b, 7) > 112) big(228 - big_w(b, 6), y + 15, b, 6, hot ? C_BLACK : th_hi); else big(228 - big_w(b, 7), y + 12, b, 7, hot ? C_BLACK : th_hi);
         }
         return;
     }
+    if (th_now[0] && (ui.page < NPP || ui.page == PG_FILT || ui.page == PG_ARP2 || IS_MORE(ui.page))) backdrop(c);
     if (ui.page <= PG_EDIT || IS_MORE(ui.page)) pic_machine(c);
     else if (ui.page == PG_ENV) pic_env(c);
     else if (ui.page == PG_FX) pic_fx(c);
@@ -2867,17 +2926,17 @@ static void draw_all(uint32_t now)
         num(ext_clock && ext_step > 0.0f ? (int32_t)(SR * 15.0f / ext_step + 0.5f) : g.bpm, b);
         bw = big_w(b, 3);
         if (hotb) cv_rect(192 - bw, 2, 44 + bw, 23, MC(g.trk));
-        big(200 - bw, 6, b, 3, hotb ? C_BLACK : C_WHITE);
-        big(207, 11, "BPM", 2, hotb ? C_BLACK : playing && !(tick & 3u) ? C_WHITE : shade(u, 0.8f));
-        if (beat_left) { char q[12]; txt(q, "NEW IN "); num(beat_left, q + 7); big(212 - big_w(q, 2), 31, q, 2, C_WHITE); }
-        else if (now - ui.msg_t < 1400u && ui.msg[0]) big(212 - big_w(ui.msg, 2), 31, ui.msg, 2, warns(ui.msg) ? C_HOT : C_WHITE);
+        big(200 - bw, 6, b, 3, hotb ? C_BLACK : th_hi);
+        big(207, 11, "BPM", 2, hotb ? C_BLACK : playing && !(tick & 3u) ? th_hi : shade(u, 0.8f));
+        if (beat_left) { char q[12]; txt(q, "NEW IN "); num(beat_left, q + 7); big(212 - big_w(q, 2), 31, q, 2, th_hi); }
+        else if (now - ui.msg_t < 1400u && ui.msg[0]) big(212 - big_w(ui.msg, 2), 31, ui.msg, 2, warns(ui.msg) ? C_HOT : th_hi);
         else if (IS_SEQ(ui.page)) {          /* pages of 16, the pattern and the step, which set of knobs */
             int32_t len = g.len[g.pat][g.trk], np = (len + PG16 - 1) / PG16, at = tk[g.trk].pos >= 0 ? tk[g.trk].pos / PG16 : -1;
-            for (x = 0; x < np; x++) cv_rect(11 + x * 11, 37, 9, 5, x == ui.sel / PG16 ? C_WHITE : x == at ? C_UI : shade(C_UI, 0.35f));
-            num(ui.sel + 1, b); { char t[10]; uint32_t q = txt_n(b); txt(t, b); t[q] = '/'; num(len, t + q + 1u); big(212 - big_w(t, 2), 31, t, 2, C_WHITE); x = 212 - big_w(t, 2) - 20; }
+            for (x = 0; x < np; x++) cv_rect(11 + x * 11, 37, 9, 5, x == ui.sel / PG16 ? th_hi : x == at ? C_UI : shade(C_UI, 0.35f));
+            num(ui.sel + 1, b); { char t[10]; uint32_t q = txt_n(b); txt(t, b); t[q] = '/'; num(len, t + q + 1u); big(212 - big_w(t, 2), 31, t, 2, th_hi); x = 212 - big_w(t, 2) - 20; }
             b[0] = (char)('A' + g.pat); b[1] = 0;
-            cv_rect(x - 2, 29, 12, 14, now - ui.vary_t < 260u ? C_WHITE : C_UI); big(x + 1, 31, b, 2, C_BLACK);
-            for (k = 0; k < 3u; k++) cv_rect(105 + (int32_t)k * 7, 37, 5, 5, k == (uint32_t)(ui.page - PG_STEP) ? C_WHITE : shade(C_UI, 0.45f));
+            cv_rect(x - 2, 29, 12, 14, now - ui.vary_t < 260u ? th_hi : C_UI); big(x + 1, 31, b, 2, C_BLACK);
+            for (k = 0; k < 3u; k++) cv_rect(105 + (int32_t)k * 7, 37, 5, 5, k == (uint32_t)(ui.page - PG_STEP) ? th_hi : shade(C_UI, 0.45f));
             if (now - ui.hint_t < 5400u && ui.hint_t) {       /* on the way in: what holding its buttons does */
                 const char *h = now - ui.hint_t < 1800u ? "SEQ AGAIN ROUND" : now - ui.hint_t < 3600u ? "HOLD SEQ RANDOM" : "HOLD REC CLEAR";
                 cv_rect(104, 27, 136, 17, C_BLACK); big(229 - big_w(h, 2), 31, h, 2, C_UI);
@@ -2892,7 +2951,7 @@ static void draw_all(uint32_t now)
             if (ui.page == PG_SOUND && ui.hint_h && now - ui.hint_h < 5000u) s = "HOLD GLO";       /* just after the start */
             big(212 - big_w(s, 2), 31, s, 2, shade(u, 0.85f));
             if (ui.page == PG_SOUND && s[0] == 'H' && s[4] == ' ') ; else if (ui.page == PG_SOUND) { num(g.preset[g.trk] + 1, b); big(206 - big_w(s, 2) - big_w(b, 2), 31, b, 2, shade(c, 0.4f)); }
-            for (k = 0; k < NT; k++) cv_rect(11 + (int32_t)k * 7 + (int32_t)(k / 4u) * 4, 37, 5, 5, k == g.trk ? C_WHITE : shade(c, 0.3f));
+            for (k = 0; k < NT; k++) cv_rect(11 + (int32_t)k * 7 + (int32_t)(k / 4u) * 4, 37, 5, 5, k == g.trk ? th_hi : shade(c, 0.3f));
             if (recording) cv_rect(106, 35, 8, 8, C_HOT);
         }
     }
@@ -3003,6 +3062,10 @@ static void turn(uint32_t k, int32_t d)
         case 8: gx[GX_CLICK] = (uint8_t)up; break;
         case 9: g.chan = (uint8_t)clamp(g.chan + (up ? 1 : -1), 0, 9); break;
         case 10: cfg_glow = (uint8_t)up; cfg_dirty = 1; break;
+        case 12: { uint8_t o = cfg_th[0]; cfg_th[0] = (uint8_t)clamp(o + (up ? 1 : -1), 0, (int32_t)NTHEME - 1); if (o != cfg_th[0]) { cfg_th[1] = 0; cfg_th[2] = TH_SET[cfg_th[0]][0]; cfg_th[3] = TH_SET[cfg_th[0]][1]; } cfg_dirty = 1; break; }      /* a theme comes with its screen and its letters */
+        case 13: cfg_th[1] = (uint8_t)clamp(cfg_th[1] + (up ? 1 : -1), 0, 3); cfg_dirty = 1; break;
+        case 14: cfg_th[2] = (uint8_t)clamp(cfg_th[2] + (up ? 1 : -1), 0, 2); cfg_dirty = 1; break;
+        case 15: cfg_th[3] = (uint8_t)clamp(cfg_th[3] + (up ? 1 : -1), 0, 3); cfg_dirty = 1; break;
         default: cfg_start = (uint8_t)clamp(cfg_start + (up ? 1 : -1), 0, 2); cfg_dirty = 1; }
     if (IS_SEQ(ui.page)) base_take(m);
     if (ui.page == PG_ARP && !k && !g.p[m][PG_ARP][0] && arp.m == m) arp_stop();
@@ -3136,7 +3199,7 @@ static void input(void)
     }
     if (dn >> B_EDIT & 1u && ui.page == PG_MIX && ui.mix_n == 1u) { all_off(); ui.mix_n = 2; ui.mix_pg = TP0 ? 0 : PGT; app_say(ui.mix_pg ? "TRACK 9-12" : "TRACK 1-8", ""); dn &= ~(1u << B_EDIT); }      /* EDIT again: the other page of tracks */
     { static const uint8_t PB[6][2] = {{B_EDIT, PG_MIX}, {B_ENV, PG_ENV}, {B_LFO, PG_LFO}, {B_FX, PG_FX}, {B_ARP, PG_ARP}, {B_GLO, PG_GLO}};
-      for (i = 0; i < 6u; i++) if (dn >> PB[i][0] & 1u) { go(PB[i][1] == PG_ENV ? (ui.page == PG_ENV ? PG_FILT : ui.page == PG_FILT ? PG_SOUND : PG_ENV) : PB[i][1] == PG_GLO ? (ui.page == PG_GLO ? PG_GLO2 : ui.page == PG_GLO2 ? PG_GLO3 : ui.page == PG_GLO3 ? PG_SOUND : PG_GLO) : ui.page == PB[i][1] ? (PB[i][1] == PG_ARP ? PG_ARP2 : PG_SOUND) : ui.page == PG_ARP2 && PB[i][1] == PG_ARP ? PG_SOUND : PB[i][1]); break; } }      /* (ARP has two pages, GLO three) */
+      for (i = 0; i < 6u; i++) if (dn >> PB[i][0] & 1u) { go(PB[i][1] == PG_ENV ? (ui.page == PG_ENV ? PG_FILT : ui.page == PG_FILT ? PG_SOUND : PG_ENV) : PB[i][1] == PG_GLO ? (ui.page == PG_GLO ? PG_GLO2 : ui.page == PG_GLO2 ? PG_GLO3 : ui.page == PG_GLO3 ? PG_GLO4 : ui.page == PG_GLO4 ? PG_SOUND : PG_GLO) : ui.page == PB[i][1] ? (PB[i][1] == PG_ARP ? PG_ARP2 : PG_SOUND) : ui.page == PG_ARP2 && PB[i][1] == PG_ARP ? PG_SOUND : PB[i][1]); break; } }      /* (ARP has two pages, GLO three) */
     if (dn >> B_GLO & 1u) { ui.glo_t = now; ui.glo_long = 0; }
     if (btn >> B_GLO & 1u && !ui.glo_long && dn >> B_REC & 1u) {           /* GLO and REC: all of it blank */
         ui.glo_long = 1; ui.rec_long = 1; dn &= ~(1u << B_REC); recording = 0; ui.hint_h = 0; ui.back = PG_SOUND; go(PG_STEP); ui.seq_page = 0; ui.hint_t = 0;
@@ -3201,7 +3264,7 @@ static void input(void)
         for (m = 0; m < TPN; m++) if (!g.mute[TP0 + m]) lit |= 1u << BK[m];
     } else if (ui.page == PG_MIX) { for (m = 0; m < TPN; m++) if (!g.mute[TP0 + m]) lit |= 1u << WK[m]; }
     else lit = keys;
-    { static const uint8_t PB[NPG] = {B_HOME, B_HOME, B_ENV, B_LFO, B_FX, B_ARP, B_SEQ, B_SEQ, B_SEQ, B_GLO, B_SEL, B_EDIT, B_ARP, B_HOME, B_HOME, B_GLO, B_GLO, B_ENV, B_SAVE}; plat_glow(1); plat_play_red(recording); plat_leds(1u << PB[ui.page] | (g.p[g.trk][PG_ARP][0] ? 1u << B_ARP : 0u) | (playing ? 1u << B_PLAY : 0u) | (recording ? 1u << B_REC : 0u), lit); }
+    { static const uint8_t PB[NPG] = {B_HOME, B_HOME, B_ENV, B_LFO, B_FX, B_ARP, B_SEQ, B_SEQ, B_SEQ, B_GLO, B_SEL, B_EDIT, B_ARP, B_HOME, B_HOME, B_GLO, B_GLO, B_ENV, B_SAVE, B_GLO}; plat_glow(1); plat_play_red(recording); plat_leds(1u << PB[ui.page] | (g.p[g.trk][PG_ARP][0] ? 1u << B_ARP : 0u) | (playing ? 1u << B_PLAY : 0u) | (recording ? 1u << B_REC : 0u), lit); }
 }
 void app_input_only(void) { input(); }
 void app_splash(void) { lcd_fill(0, 0, 240, 240, C_BLACK); }
@@ -3237,6 +3300,7 @@ void app_frame(void)
     ui.fl += ((ui.page == PG_FILT ? 1.0f : 0.0f) - ui.fl) * (ui.page == PG_FILT || ui.page == PG_ENV ? 0.38f : 1.0f);
     for (k = 0; k < NT; k++) ui.lane[k] += ((k == g.trk ? 1.0f : 0.0f) - ui.lane[k]) * 0.4f;
     if (rows > 80u) rows = 80u;
+    theme(ui.intro);
     gl_many = ui.intro; glow = ui.intro || cfg_glow && (ui.page < NPP || ui.page == PG_FILT || ui.page == PG_ARP2 || IS_MORE(ui.page)) && !lod && !(ui.btn >> B_GLO & 1u && !ui.glo_long) && !(ui.btn >> B_EDIT & 1u);          /* (the light goes first when the processor is short) */
     ui.odd ^= 1u; gl_x0 = GW; gl_x1 = 0; gl_y0 = 168u;
     for (k = 0; k < 4u; k++) if (ui.hot[k] > 0.0f) { if (gl_x0 == GW) gl_x0 = (uint8_t)((4u + k * 58u) / 4u); gl_x1 = (uint8_t)((61u + k * 58u) / 4u + 1u); }
@@ -3247,6 +3311,7 @@ void app_frame(void)
         cv_oy = -(int32_t)s;
         draw_all(now);
         if (glow) { cv_oy = 0; if (ui.odd) glow_take(s, rows); glow_lay(s, rows); }
+        grain(s, 240u - s < rows ? 240u - s : rows);
         cv_blit(0, s);
     }
     if (glow) { if (ui.odd) glow_blur(); } else memset(gl_now, 0, sizeof gl_now);
