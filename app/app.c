@@ -71,7 +71,7 @@ static const char *const FL_NAME[NFL] = {"LP", "LP4", "BP", "HP"};
 static uint8_t flt[NT][4], fltm[NMACH][4];
 /* FX's second row (GATE, PHASER, FLANGE, RING; nothing at 0) and the second LFO, kept as the first one is. Last in a project */
 enum { F2_GATE, F2_PHASE, F2_FLANG, F2_RING };
-static uint8_t fx2[NT][4], fx2m[NMACH][4], lf2[NT][4], lf2m[NMACH][4];
+static uint8_t fx2[NT][4], lf2[NT][4], lf2m[NMACH][4];
 static void lf2_init(uint8_t *q) { q[0] = 4; q[1] = q[2] = q[3] = 0; }
 static void fx2_init(uint8_t *q) { q[0] = q[1] = q[2] = q[3] = 0; }
 static void flt_init(uint8_t *q) { q[0] = 127; q[1] = 0; q[2] = FL_LP; q[3] = 64; }
@@ -1071,11 +1071,15 @@ static void pan_to(track_t *t, uint32_t m, uint32_t n, float *pl, float *pr, flo
     *pl = t->pl; *pr = t->pr; *dl = (l - t->pl) / (float)n; *dr = (r - t->pr) / (float)n; t->pl = l; t->pr = r;
 }
 static float lfo_wave(uint32_t w, float ph, float rnd) { return w == 0u ? sn(ph) : w == 1u ? 1.0f - 2.0f * ph : w == 2u ? (ph < 0.5f ? 1.0f : -1.0f) : rnd; }
-static float lfo_two(track_t *t, uint32_t m, uint32_t n, uint32_t *rn)      /* the second one: a block further, and how far it pushes */
+static void lfo_two_go(track_t *t, uint32_t m, uint32_t n, uint32_t *rn)      /* the second one: a block further, whether its track sounds or not */
 {
-    if (!lf2[m][1]) { t->md2 = 0.0f; return 0.0f; }
+    if (!lf2[m][1]) return;
     t->ph2 += (float)n / (step_samples() * 4.0f * LFO_BEATS[lf2[m][0] & 7u]);
     if (t->ph2 >= 1.0f) { t->ph2 -= fm_floorf(t->ph2); t->rnd2 = noise(rn); t->rn = *rn; }
+}
+static float lfo_two(track_t *t, uint32_t m)       /* and how far it pushes */
+{
+    if (!lf2[m][1]) { t->md2 = 0.0f; return 0.0f; }
     return lfo_wave(lf2[m][2], t->ph2, t->rnd2) * (float)lf2[m][1] / 127.0f;
 }
 /* the targets that both a synth and a drum have as a plain 0..1 */
@@ -1102,6 +1106,7 @@ static void track_run(uint32_t m, uint32_t n, work_t *w)
     if (t->lfo >= 1.0f) t->lfo -= 1.0f;
     t->lfo2 += (float)n / (beat * LFO_BEATS[p[PG_LFO][0] & 7u]);
     if (t->lfo2 >= 1.0f) { t->lfo2 -= fm_floorf(t->lfo2); t->lrnd = noise(&rn); t->rn = rn; }
+    lfo_two_go(t, m, n, &rn);
     for (i = k = 0; i < NV; i++) { if (i >= nv) v[i].gate = 0, v[i].amp = 0.0f; k |= v[i].gate || v[i].amp > 0.0f; }
     if (lv <= 0.0f && t->amp < 0.0005f) { for (i = 0; i < nv; i++) if (!v[i].gate) v[i].amp = 0.0f; k = 0; }       /* muted, and faded out */
     if (!k) { t->level *= 0.95f; t->amp = 0.0f; return; }       /* silent: nothing to compute */
@@ -1109,7 +1114,7 @@ static void track_run(uint32_t m, uint32_t n, work_t *w)
     lw = p[PG_LFO][2] == 0u ? sn(t->lfo2) : p[PG_LFO][2] == 1u ? 1.0f - 2.0f * t->lfo2 : p[PG_LFO][2] == 2u ? (t->lfo2 < 0.5f ? 1.0f : -1.0f) : t->lrnd;
     if (tgt == 1u) shape = fm_clampf(shape + lw * ld * 0.5f, 0.0f, 1.0f); else if (tgt == 2u) bend += lw * ld * 12.0f; else if (tgt == 3u) trem = 1.0f - ld * (0.5f - 0.5f * lw);
     t->md += (lw * ld - t->md) * 0.45f; lfo_to(tgt, t->md, &move, &dirt, &reso, &subv, &nz, &echo, &space);
-    w2 = lfo_two(t, m, n, &rn);
+    w2 = lfo_two(t, m);
     if (lf2[m][1]) {
         uint32_t q = lf2[m][3];
         if (q == 1u) shape = fm_clampf(shape + w2 * 0.5f, 0.0f, 1.0f); else if (q == 2u) bend += w2 * 12.0f; else if (q == 3u) trem *= 1.0f - 0.5f * ((float)lf2[m][1] / 127.0f - w2);
@@ -1309,13 +1314,14 @@ static void drum_run(uint32_t m, uint32_t n, work_t *wk_)
     float nz = p[PG_EDIT][3] / 127.0f, body = p[PG_EDIT][1] / 127.0f, f, td, tn, ka, kn, sum = 0.0f, crush = p[PG_EDIT][0] / 127.0f, de, ne, dr, a, b, y, w, x, k1, k2;
     t->lfo2 += (float)n / (step_samples() * 4.0f * LFO_BEATS[p[PG_LFO][0] & 7u]);
     if (t->lfo2 >= 1.0f) { t->lfo2 -= fm_floorf(t->lfo2); t->lrnd = noise(&rn); t->rn = rn; }
+    lfo_two_go(t, m, n, &rn);
     if (t->pluck) { t->pluck = 0; t->dt = 0.0f; t->denv = t->nenv = 1.0f; t->drift = 0.0f; t->burst = 0; for (k = 0; k < 2u; k++) ph[k] = 0.0f; t->hold = 0.003f * SR + p[PG_ENV][2] / 127.0f * 0.09f * SR; }
     if (lv <= 0.0f && t->amp < 0.0005f) t->dt = -1.0f;
     if (t->dt < 0.0f || (t->denv < 0.0003f && t->nenv < 0.0003f)) { t->level *= 0.9f; return; }
     lw = p[PG_LFO][2] == 0u ? sn(t->lfo2) : p[PG_LFO][2] == 1u ? 1.0f - 2.0f * t->lfo2 : p[PG_LFO][2] == 2u ? (t->lfo2 < 0.5f ? 1.0f : -1.0f) : t->lrnd;
     if (!tgt) tone = fm_clampf(tone + lw * ld * 0.5f, 0.0f, 1.0f); else if (tgt == 1u) shape = fm_clampf(shape + lw * ld * 0.5f, 0.0f, 1.0f); else if (tgt == 2u) bend += lw * ld * 12.0f; else if (tgt == 3u) trem = 1.0f - ld * (0.5f - 0.5f * lw);
     t->md += (lw * ld - t->md) * 0.45f; lfo_to(tgt, t->md, &move, &dirt, &crush, &body, &nz, &echo, &space);
-    x = lfo_two(t, m, n, &rn);
+    x = lfo_two(t, m);
     if (lf2[m][1]) {
         uint32_t q = lf2[m][3];
         if (!q) tone = fm_clampf(tone + x * 0.5f, 0.0f, 1.0f); else if (q == 1u) shape = fm_clampf(shape + x * 0.5f, 0.0f, 1.0f); else if (q == 2u) bend += x * 12.0f; else if (q == 3u) trem *= 1.0f - 0.5f * ((float)lf2[m][1] / 127.0f - x);
@@ -1598,8 +1604,8 @@ SMALL static void preset_load(uint32_t t, uint32_t n)
 {
     uint32_t m = MACH(t);
     undo_snd = 0;
-    g.preset[t] = (uint8_t)n; memcpy(g.p[t][PG_SOUND], PRESET[m][n][0], 4u); memcpy(g.p[t][PG_ENV], PRESET[m][n][1], 4u); memcpy(g.p[t][PG_FX], PRESET[m][n][2], 4u);
-    memcpy(g.p[t][PG_EDIT], PRESET[m][n][3], 4u); memcpy(g.p[t][PG_LFO], PRESET[m][n][4], 4u); more_init(more[t]); more2_init(more2[t]); flt_zone(flt[t], m); fx2_init(fx2[t]); lf2_init(lf2[t]);
+    g.preset[t] = (uint8_t)n; memcpy(g.p[t][PG_SOUND], PRESET[m][n][0], 4u); memcpy(g.p[t][PG_ENV], PRESET[m][n][1], 4u);      /* (its effects stay) */
+    memcpy(g.p[t][PG_EDIT], PRESET[m][n][3], 4u); memcpy(g.p[t][PG_LFO], PRESET[m][n][4], 4u); more_init(more[t]); more2_init(more2[t]); flt_zone(flt[t], m); lf2_init(lf2[t]);
 }
 SMALL static void flat(uint32_t t)
 {
@@ -1609,14 +1615,14 @@ SMALL static void flat(uint32_t t)
 /* another machine on a track: the one leaving is remembered as it was, and the notes follow it down or up two octaves */
 SMALL static void mach_set(uint32_t t, uint32_t m)
 {
-    uint32_t o = MACH(t), i, k, pt;
+    uint8_t fx[4]; uint32_t o = MACH(t), i, k, pt;
     int32_t d = (CFG[o].bass - CFG[m].bass) * 24;
     if (o == m) return;
     unsaved = 1; undo_snd = 0;
-    memcpy(mem_of(o), g.p[t], sizeof g.mem[0]); *have_of(o) = (uint8_t)(g.preset[t] + 1u); memcpy(morem[o], more[t], 4u); memcpy(morem2[o], more2[t], 4u); memcpy(fltm[o], flt[t], 4u); memcpy(fx2m[o], fx2[t], 4u); memcpy(lf2m[o], lf2[t], 4u);
+    memcpy(mem_of(o), g.p[t], sizeof g.mem[0]); *have_of(o) = (uint8_t)(g.preset[t] + 1u); memcpy(morem[o], more[t], 4u); memcpy(morem2[o], more2[t], 4u); memcpy(fltm[o], flt[t], 4u); memcpy(lf2m[o], lf2[t], 4u);
     seq_release(t);
     g.mach[t] = (uint8_t)m;
-    if (*have_of(m)) { memcpy(g.p[t], mem_of(m), sizeof g.mem[0]); g.preset[t] = (uint8_t)(*have_of(m) - 1u); memcpy(more[t], morem[m], 4u); memcpy(more2[t], morem2[m], 4u); memcpy(flt[t], fltm[m], 4u); memcpy(fx2[t], fx2m[m], 4u); memcpy(lf2[t], lf2m[m], 4u); }
+    if (*have_of(m)) { memcpy(fx, g.p[t][PG_FX], 4u); memcpy(g.p[t], mem_of(m), sizeof g.mem[0]); memcpy(g.p[t][PG_FX], fx, 4u); g.preset[t] = (uint8_t)(*have_of(m) - 1u); memcpy(more[t], morem[m], 4u); memcpy(more2[t], morem2[m], 4u); memcpy(flt[t], fltm[m], 4u); memcpy(lf2[t], lf2m[m], 4u); }
     else { flat(t); preset_load(t, 0); }
     if (d) { for (pt = 0; pt < NPAT; pt++) for (i = 0; i < NS; i++) for (k = 0; k < 4u; k++) if (sq[pt][t][i].note[k] >= 0) sq[pt][t][i].note[k] = (int8_t)clamp(sq[pt][t][i].note[k] + d, 0, 120);
         for (i = 0; i < NS; i++) for (k = 0; k < 4u; k++) if (base[t][i].note[k] >= 0) base[t][i].note[k] = (int8_t)clamp(base[t][i].note[k] + d, 0, 120); }
@@ -1645,11 +1651,13 @@ SMALL static void song_defaults(void)
 {
     static const uint8_t LV[NT] = {84, 62, 76, 74, 104, 74, 74, 62, 66, 58, 46, 44}, MM[NT] = {M_REESE, M_ACID, M_HYPER, M_COLD, M_KICK, M_SNARE, M_CLAP, M_HAT, M_TOM, M_PERC, M_METAL, M_ZAP}, H[6] = {0, 3, 6, 8, 11, 14};
     static const int8_t AC[16] = {45, 0, 57, 45, 0, 48, 45, 0, 45, 52, 0, 45, 55, 0, 43, 57}, AB[16] = {33, 33, 45, 33, 36, 0, 33, 45, 33, 40, 33, 0, 43, 33, 32, 45};
-    uint32_t t, m, s;
+    uint32_t t, m, s, first; uint8_t fx[NT][4];
+    first = g.magic != MAGIC; for (t = 0; t < NT; t++) for (s = 0; s < 4u; s++) fx[t][s] = first ? 0 : g.p[t][PG_FX][s];
     t = g.chan; memset(&g, 0, sizeof g); g.chan = (uint8_t)(t < 10u ? t : 0u); memset(have2, 0, sizeof have2); memset(pan, 64, sizeof pan); for (t = 0; t < NT; t++) arpx_init(t);
-    t = gx[GX_CLICK]; gx_init(); gx[GX_CLICK] = (uint8_t)t;
-    for (t = 0; t < NMACH; t++) { more_init(morem[t]); more2_init(morem2[t]); flt_zone(fltm[t], t); fx2_init(fx2m[t]); lf2_init(lf2m[t]); }
-    for (t = 0; t < NT; t++) { fx2_init(fx2[t]); lf2_init(lf2[t]); }
+    if (first) { gx_init(); for (t = 0; t < NT; t++) fx2_init(fx2[t]); }
+    for (t = 0; t < NT; t++) memcpy(g.p[t][PG_FX], fx[t], 4u);
+    for (t = 0; t < NMACH; t++) { more_init(morem[t]); more2_init(morem2[t]); flt_zone(fltm[t], t); lf2_init(lf2m[t]); }
+    for (t = 0; t < NT; t++) lf2_init(lf2[t]);
     memset(eu, 0, sizeof eu); memset(qz, 0, sizeof qz);
     g.magic = MAGIC; g.bpm = 140; g.root = 9; txt(g.name, "VITXLIE");
     for (m = 0; m < NT; m++) {
@@ -1792,7 +1800,8 @@ SMALL static int proj_save(uint32_t i)
     if (proj_erase(i) || !steps_put(at, (int)lean)) return -1;
     head_buf.g = g;
     for (t = 0; t < NT; t++) { head_buf.on[t] = 0; for (s = 0; s < 16u; s++) if (s < g.len[g.pat][t] && stp(t, s)->on) head_buf.on[t] |= (uint16_t)(1u << s); }
-    head_buf.tag30 = TAG30; memcpy(head_buf.qz, qz, sizeof qz); head_buf.tag27 = TAG27; memcpy(head_buf.eu, eu, sizeof eu); head_buf.tag = TAG26; memcpy(head_buf.fx2, fx2, sizeof fx2); memcpy(head_buf.fx2m, fx2m, sizeof fx2m); memcpy(head_buf.lf2, lf2, sizeof lf2); memcpy(head_buf.lf2m, lf2m, sizeof lf2m);
+    head_buf.tag30 = TAG30; memcpy(head_buf.qz, qz, sizeof qz); head_buf.tag27 = TAG27; memcpy(head_buf.eu, eu, sizeof eu); head_buf.tag = TAG26; memcpy(head_buf.fx2, fx2, sizeof fx2); memset(head_buf.fx2m, 0, sizeof head_buf.fx2m);      /* (each machine's, while there was one) */
+    memcpy(head_buf.lf2, lf2, sizeof lf2); memcpy(head_buf.lf2m, lf2m, sizeof lf2m);
     memcpy(head_buf.gx, gx, sizeof gx); memcpy(head_buf.flt, flt, sizeof flt); memcpy(head_buf.fltm, fltm, sizeof head_buf.fltm); memcpy(head_buf.memx, mem2[NM17 - NMEM], sizeof head_buf.memx); memcpy(head_buf.havex, have2 + (NM17 - NMEM), sizeof head_buf.havex); memcpy(head_buf.morexx, morem[NM17], sizeof head_buf.morexx); memcpy(head_buf.morex2x, morem2[NM17], sizeof head_buf.morex2x); memcpy(head_buf.fltx, fltm[NM17], sizeof head_buf.fltx); memcpy(head_buf.pan, pan, sizeof pan); memcpy(head_buf.arpx, arpx, sizeof arpx); memcpy(head_buf.more, more, sizeof more); memcpy(head_buf.morem, morem, sizeof head_buf.morem); memcpy(head_buf.more2, more2, sizeof more2); memcpy(head_buf.morem2, morem2, sizeof head_buf.morem2); memcpy(head_buf.mem2, mem2, sizeof head_buf.mem2); memcpy(head_buf.have2, have2, sizeof head_buf.have2); memcpy(head_buf.morex, morem[NMEM], sizeof head_buf.morex); memcpy(head_buf.morex2, morem2[NMEM], sizeof head_buf.morex2);
     if (plat_data_write(SLOT0 + i * SLOTB, &head_buf, sizeof head_buf)) return -1;
     slot = (int8_t)i; unsaved = 0; slot_keep();
@@ -1811,7 +1820,7 @@ SMALL static int proj_load(uint32_t i)
     for (t = 0; t < NT; t++) flt_from(flt[t], h->flt[t]);
     for (t = 0; t < NMACH; t++) {
         if (t < NT) { fx2_init(fx2[t]); lf2_init(lf2[t]); if (h->tag == TAG26) { if (small4(h->fx2[t])) memcpy(fx2[t], h->fx2[t], 4u); if (small4(h->lf2[t]) && h->lf2[t][3] < NLT) memcpy(lf2[t], h->lf2[t], 4u); } }
-        fx2_init(fx2m[t]); lf2_init(lf2m[t]); if (h->tag == TAG26) { if (small4(h->fx2m[t])) memcpy(fx2m[t], h->fx2m[t], 4u); if (small4(h->lf2m[t]) && h->lf2m[t][3] < NLT) memcpy(lf2m[t], h->lf2m[t], 4u); }
+        lf2_init(lf2m[t]); if (h->tag == TAG26) { if (small4(h->lf2m[t]) && h->lf2m[t][3] < NLT) memcpy(lf2m[t], h->lf2m[t], 4u); }
     }
     for (t = 0; t < NT; t++) qz[t] = h->tag30 == TAG30 && h->qz[t] == 1u;
     for (t = 0; t < NT; t++) { eu_init(t); if (h->tag27 == TAG27 && small4(h->eu[t]) && small4(h->eu[t] + 4)) memcpy(eu[t], h->eu[t], 8u); }
@@ -2273,7 +2282,6 @@ SMALL static void song_random(void)
     for (t = 0; t < NT; t++) {
         k = t == 0 ? choose(STYLE[sty].bass, used) : t == 1u ? choose(STYLE[sty].lead, used) : t == 2u ? choose(STYLE[sty].chord, used) : t == 3u ? choose(STYLE[sty].pad, used) : t < 8u ? M_KICK + t - 4u : t == 8u ? (maybe(0.55f) ? M_OPEN : M_TOM) : t == 9u ? (maybe(0.35f) ? M_CRASH : M_PERC) : t == 10u ? choose(STYLE[sty].lead, used) : choose(STYLE[sty].pad, used);
         used |= 1u << k; g.mach[t] = (uint8_t)k; flat(t); preset_load(t, ri(NPRE)); g.level[t] = LV[t];
-        if (!drum(t) && kind == K_FOUR && t != 1u && g.p[t][PG_FX][3] < 50u) g.p[t][PG_FX][3] = (uint8_t)(50u + ri(50));       /* they breathe with the kick */
         if (t < 3u || t > 9u) for (k = 0; k < NPAT; k++) g.len[k][t] = 32;
         if (MACH(t) == M_CRASH) for (k = 0; k < NPAT; k++) g.len[k][t] = 64;
     }
@@ -3558,7 +3566,7 @@ SMALL static void turn(uint32_t k, int32_t d)
     else if (IS_LFO(ui.page) && (k == 3u || ui.page == PG_LFO2)) {      /* (a clap has no pitch, a clap and a hat no body: gone past) */
         uint8_t *p = ui.page == PG_LFO2 ? lf2[m] : g.p[m][PG_LFO]; int32_t v = p[k], q = up ? 1 : -1;
         if (k == 1u) v += d * 2; else v += q;
-        if (k == 3u && ((MACH(m) == M_CLAP && v == LT_PITCH) || ((MACH(m) == M_CLAP || MACH(m) == M_HAT || MACH(m) == M_OPEN || MACH(m) == M_CRASH) && v == LT_SUB))) v += q;
+        if (k == 3u && ((MACH(m) == M_CLAP && v == LT_PITCH) || (MACH(m) == M_KICK && v == LT_PUMP) || ((MACH(m) == M_CLAP || MACH(m) == M_HAT || MACH(m) == M_OPEN || MACH(m) == M_CRASH) && v == LT_SUB))) v += q;
         p[k] = (uint8_t)clamp(v, 0, PMAX[PG_LFO][k]);
     } else if (ui.page < NPP) g.p[m][ui.page][KP(ui.page, k)] = (uint8_t)clamp(g.p[m][ui.page][KP(ui.page, k)] + (PMAX[ui.page][k] < 30u ? (up ? 1 : -1) : d * 2), 0, PMAX[ui.page][k]);
     else if (IS_SEQ(ui.page)) {
