@@ -651,7 +651,9 @@ static void sa_note(uint32_t m, uint32_t k)
 }
 static void sa_run(uint32_t m, float n)
 {
-    arp_t *a = &sa[m]; uint32_t r = g.p[m][PG_ARP][1] % NARATE, k; float len;
+    arp_t *a = &sa[m]; uint32_t r, k; float len;
+    if (!SA_ON(m) && !a->ln && !a->count && !a->due) return;
+    r = g.p[m][PG_ARP][1] % NARATE;
     if (a->gate > 0.0f && (a->gate -= n) <= 0.0f) arp_hush(a);
     if (!SA_ON(m) || SA_WAIT(m)) { if (a->ln) arp_hush(a); if (!SA_ON(m)) a->count = 0; }
     if (!a->due || !playing) return;
@@ -973,12 +975,17 @@ COLDF void flt_run(track_t *t, uint32_t m, float *L, float *R, uint32_t n, float
     G = fm_tanf(3.14159265f * flt_hz(v) / SR); a1 = 1.0f / (1.0f + G * (G + kk)); a2 = G * a1; a3 = G * a2; b1 = 1.0f / (1.0f + G * (G + 1.4f)); b2 = G * b1; b3 = G * b2;
     for (c = 0; c < (R ? 2u : 1u); c++) {
         float *x = c ? R : L, s0 = t->fs[c][0], s1 = t->fs[c][1], s2 = t->fs[c][2], s3 = t->fs[c][3], y;
-        for (j = 0; j < n; j++) {
-            float i = x[j], w = i - s1, u = a1 * s0 + a2 * w, l = s1 + a2 * s0 + a3 * w; s0 = 2.0f * u - s0; s1 = 2.0f * l - s1;
-            y = ty <= FL_LP4 ? l : ty == FL_BP ? u * bp : i - kk * u - l;
-            if (ty == FL_LP4) { w = y - s3; u = b1 * s2 + b2 * w; l = s3 + b2 * s2 + b3 * w; s2 = 2.0f * u - s2; s3 = 2.0f * l - s3; y = l; }
-            y *= gn; x[j] = y / (1.0f + soft * fm_fabsf(y));
-        }
+#define FLT(...) for (j = 0; j < n; j++) { float i = x[j], w = i - s1, u = a1 * s0 + a2 * w, l = s1 + a2 * s0 + a3 * w; s0 = 2.0f * u - s0; s1 = 2.0f * l - s1; __VA_ARGS__ }
+#define FL4 w = l - s3; u = b1 * s2 + b2 * w; l = s3 + b2 * s2 + b3 * w; s2 = 2.0f * u - s2; s3 = 2.0f * l - s3;
+#define SOFT x[j] = y / (1.0f + soft * fm_fabsf(y));
+        if (ty == FL_LP && soft == 0.0f) FLT(x[j] = l * gn;)
+        else if (ty == FL_LP) FLT(y = l * gn; SOFT)
+        else if (ty == FL_LP4 && soft == 0.0f) FLT(FL4 x[j] = l * gn;)
+        else if (ty == FL_LP4) FLT(FL4 y = l * gn; SOFT)
+        else FLT(y = ty == FL_BP ? u * bp : i - kk * u - l; y *= gn; SOFT)
+#undef FLT
+#undef FL4
+#undef SOFT
         t->fs[c][0] = fm_flush(s0); t->fs[c][1] = fm_flush(s1); t->fs[c][2] = fm_flush(s2); t->fs[c][3] = fm_flush(s3);
     }
 }
@@ -1507,6 +1514,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     midi_in();
     for (i = 0; i < n; i += CHUNK) chunk(lr + 2u * i, n - i < CHUNK ? n - i : CHUNK, gain);
 }
+#if defined(__clang__) && !defined(__wasm__)
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 void app_panic(void) { uint32_t i, m; arp_stop(); sa_stop(); for (m = 0; m < NT; m++) for (i = 0; i < NV; i++) { tk[m].v[i].gate = 0; tk[m].v[i].amp = 0.0f; } }
 
 /* ------------------------------------------------------------- the song --- */
@@ -2325,7 +2335,7 @@ static uint32_t block(char c)
     static const uint16_t D[10] = {075557, 022222, 071747, 071717, 055711, 074717, 074757, 071111, 075757, 075717};
     static const uint16_t A[26] = {075755, 065656, 074447, 065556, 074647, 074644, 074557, 055755, 072227, 011157, 055655, 044447, 057755,
                                    075555, 075557, 075744, 075571, 075655, 074717, 072222, 055557, 055552, 055775, 055255, 055722, 071247};
-    return c >= '0' && c <= '9' ? D[c - '0'] : c >= 'A' && c <= 'Z' ? A[c - 'A'] : c == '/' ? 011244 : c == '<' ? 012421 : c == '>' ? 042124 : c == '-' ? 000700 : c == '#' ? 057575 : c == '+' ? 002720 : 0;
+    return c >= '0' && c <= '9' ? D[c - '0'] : c >= 'A' && c <= 'Z' ? A[c - 'A'] : c == '/' ? 011244 : c == '<' ? 012421 : c == '>' ? 042124 : c == '-' ? 000700 : c == '#' ? 057575 : c == '+' ? 002720 : c == '.' ? 000002 : c == ':' ? 002020 : c == '%' ? 051245 : 0;
 }
 static int32_t big_w(const char *s, int32_t u) { int32_t w = 0; for (; *s; s++) w += u * 4; return w - u; }
 static void big(int32_t x, int32_t y, const char *s, int32_t u, uint16_t c)
@@ -2333,10 +2343,14 @@ static void big(int32_t x, int32_t y, const char *s, int32_t u, uint16_t c)
     int32_t i; uint32_t f = th_now[3];         /* SOLID; SPLIT: block by block; LINES: row by row; SLANT */
     for (; *s; s++, x += u * 4) {
         uint32_t b = block(*s);
-        if (!f || (f != 3u && u < 3)) for (i = 0; i < 15; i++) { if (b >> (14 - i) & 1u) cv_rect(x + i % 3 * u, y + i / 3 * u, u, u, c); }
+        if (!f || (f != 3u && u < 3)) for (i = 0; i < 5; i++) { static const uint8_t X[8] = {0, 2, 1, 1, 0, 0, 0, 0}, W[8] = {0, 1, 1, 2, 1, 1, 2, 3}; uint32_t q = b >> (12 - i * 3) & 7u; if (q) cv_rect(x + X[q] * u, y + i * u, W[q] * u, u, c); if (q == 5u) cv_rect(x + 2 * u, y + i * u, u, u, c); }
         else for (i = 0; i < 15; i++) if (b >> (14 - i) & 1u) cv_rect(x + i % 3 * u + (f == 3u ? (4 - i / 3) * u / 4 - u / 2 : 0), y + i / 3 * u, f == 1u ? u - 1 : u, f == 3u ? u : u - 1, c);
     }
 }
+static int32_t sys_u(int f, const char *s) { int32_t u = f ? f + 2 : 2; while (u > 1 && big_w(s, u) > 240) u--; return u; }
+static int32_t app_sys_h(int f) { return f ? 5 * f + 10 : 12; }
+static int32_t app_sys_w(int f, const char *s) { return big_w(s, sys_u(f, s)); }
+static void app_sys_text(int32_t x, int32_t y, int f, const char *s, uint16_t c) { big(x, y, s, sys_u(f, s), c); }
 static void num(int32_t n, char *b)
 {
     char t[8]; int k = 0;
@@ -2610,6 +2624,9 @@ static void pic_back(uint16_t c)
 
 /* a soft light around what is lit: each frame leaves a small picture of itself (a point for 4 x 4), blurred and laid under
  * the next one, so it also lingers a moment */
+#if defined(__clang__) && !defined(__wasm__)
+#pragma clang attribute pop
+#endif
 #define GW 60
 static uint8_t gl_now[GW * GW], gl_new[GW * GW];
 static uint16_t gl_lut[24], gl_iri[15][24]; static uint8_t gl_many;      /* gl_many: a light for each sixteen points across (the intro) */
@@ -2664,6 +2681,9 @@ static void glow_lay(uint32_t y0, uint32_t rows)      /* only where nothing is d
         }
     }
 }
+#if defined(__clang__) && !defined(__wasm__)
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 
 static void pic_machine(uint16_t c)
 {
@@ -2791,11 +2811,12 @@ static void pic_fx(uint16_t c)               /* both rows, four and four; the on
         int32_t ox = 5 + (int32_t)k * 59, oy = row ? 148 : 49; float v = (float)q / 127.0f, z = (on ? 1.0f : 0.42f) * (q ? 1.0f : 0.5f); uint16_t C[4];
         if (oy + 90 < -cv_oy || oy > -cv_oy + 80) continue;      /* (the screen is drawn a band at a time) */
         C[1] = shade(c, 0.4f * z); C[2] = shade(c, z); C[3] = on && q ? th_hi : shade(th_hi, 0.6f * z);
-        for (y = 0; y < FXN; y++) for (x = 0; x < FXN; x++) {      /* runs of the same, in one piece */
-            uint32_t w = fx_cell(i, x, y, v, q ? ui.t * (0.6f + ui.lev) : 0.0f, q ? hit * (ui.lev > 0.02f ? 1.0f : 0.3f) : 0.0f); int32_t x0 = x;
-            if (!w) continue;
-            while (x + 1 < FXN && fx_cell(i, x + 1, y, v, q ? ui.t * (0.6f + ui.lev) : 0.0f, q ? hit * (ui.lev > 0.02f ? 1.0f : 0.3f) : 0.0f) == w) x++;
-            cv_rect(ox + x0 * 3, oy + y * 3, (x - x0 + 1) * 3, 3, C[w]);
+        {
+            float ph = q ? ui.t * (0.6f + ui.lev) : 0.0f, ht = q ? hit * (ui.lev > 0.02f ? 1.0f : 0.3f) : 0.0f; int32_t x0; uint32_t w, o;
+            for (y = 0; y < FXN; y++) {      /* runs of the same, in one piece */
+                if (oy + y * 3 + 3 + cv_oy <= 0 || oy + y * 3 + cv_oy >= 80) continue;
+                for (x = x0 = 0, o = 0; x <= FXN; x++) if ((w = x < FXN ? fx_cell(i, x, y, v, ph, ht) : 0u) != o) { if (o) cv_rect(ox + x0 * 3, oy + y * 3, (x - x0) * 3, 3, C[o]); o = w; x0 = x; }
+            }
         }
         if (hot) { cv_rect(ox - 1, oy + 57, 56, 25, c); num((int32_t)q, b); big(ox + 27 - big_w(b, 4) / 2, oy + 60, b, 4, C_INK); }
         else { big(ox + 27 - big_w(n, 2) / 2, oy + 60, n, 2, on ? c : shade(c, 0.45f)); cv_rect(ox + 2, oy + 75, 50, 4, shade(c, on ? 0.22f : 0.12f)); cv_rect(ox + 2, oy + 75, (int32_t)q * 50 / 127, 4, on ? c : shade(c, 0.45f)); }
@@ -3800,3 +3821,6 @@ void app_frame(void)
     }
     if (glow) { if (ui.odd) glow_blur(); } else memset(gl_now, 0, sizeof gl_now);
 }
+#if defined(__clang__) && !defined(__wasm__)
+#pragma clang attribute pop
+#endif
