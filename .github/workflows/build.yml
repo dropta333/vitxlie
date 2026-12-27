@@ -1,7 +1,7 @@
 name: VITXLIE para el FM-1
 on:
   push:
-    branches: [main]
+    branches: [medir]
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,6 +30,27 @@ jobs:
           mkdir -p ../salida && cp vitxlie/build/*.fwsc ../salida/
           cd ../salida && sha256sum *.fwsc | tee SHA256.txt
           for f in *.fwsc; do echo "::group::$f"; base64 -w 1000 "$f" | sed 's/^/FWSC /'; echo '::endgroup::'; done
+      - name: Medir
+        run: |
+          cd base
+          NM=$(find / -name 'llvm-nm*' -o -name '*-nm' 2>/dev/null | head -3 | tr '\n' ' '); echo "NM $NM"
+          SZ=$(ls vitxlie/build/*.elf | head -1); echo "ELF $SZ"
+          python3 - "$SZ" <<'E'
+          import struct,sys
+          b=open(sys.argv[1],'rb').read(); sh=struct.unpack_from('<I',b,32)[0]; es,n,sx=struct.unpack_from('<HHH',b,46)
+          S=[struct.unpack_from('<10I',b,sh+i*es) for i in range(n)]
+          nm=lambda t,o: b[t+o:b.index(b'\0',t+o)].decode()
+          for s in S: print('SEC',nm(S[sx][4],s[0]),s[5],hex(s[3]))
+          r=[]
+          for s in S:
+              if s[1]==2:
+                  st=S[s[6]][4]
+                  for o in range(s[4],s[4]+s[5],16):
+                      a,v,z,i,_,x=struct.unpack_from('<IIIBBH',b,o)
+                      if z and x<n: r.append((z,nm(S[sx][4],S[x][0]),nm(st,a)))
+          r.sort(reverse=True)
+          for z in r[:420]: print('SYM',*z)
+          E
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         if: always()
         with:
