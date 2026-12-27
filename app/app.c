@@ -18,10 +18,13 @@ enum { M_REESE, M_ACID, M_PSY, M_EBM, M_PUNK, M_RUMBLE, M_HYPER, M_STAB, M_HOOVE
 #define PGT 8u                               /* a page of tracks on the mixer and on SEQ: 1 to 8, 9 to 12 */
 #define TP0 (ui.page == PG_MIX ? (uint32_t)ui.mix_pg : g.trk / PGT * PGT)              /* the first one of the page being shown, and how many */
 #define TPN (NT - TP0 < PGT ? NT - TP0 : PGT)
-enum { PG_SOUND, PG_EDIT, PG_ENV, PG_LFO, PG_FX, PG_ARP, NPP, PG_STEP = NPP, PG_LOCK, PG_TRACK, PG_GLO, PG_SCALE, PG_MIX, PG_ARP2, PG_MORE, PG_MORE2, PG_GLO2, PG_GLO3, PG_FILT, PG_SAVE, PG_GLO4, PG_FX2, PG_LFO2, NPG };
+enum { PG_SOUND, PG_EDIT, PG_ENV, PG_LFO, PG_FX, PG_ARP, NPP, PG_STEP = NPP, PG_LOCK, PG_TRACK, PG_GLO, PG_SCALE, PG_MIX, PG_ARP2, PG_MORE, PG_MORE2, PG_GLO2, PG_GLO3, PG_FILT, PG_SAVE, PG_GLO4, PG_FX2, PG_LFO2, PG_EUC, PG_EUC2, NPG };
 #define IS_GLO(p) ((p) == PG_GLO || (p) == PG_GLO2 || (p) == PG_GLO3 || (p) == PG_GLO4)
 #define GLO_K(p, k) (((p) == PG_GLO ? 0u : (p) == PG_GLO2 ? 4u : (p) == PG_GLO3 ? 8u : 12u) + (k))
 #define IS_FX(p) ((p) == PG_FX || (p) == PG_FX2)
+#define IS_ARP(p) ((p) == PG_ARP || (p) == PG_ARP2)
+#define IS_EUC(p) ((p) == PG_EUC || (p) == PG_EUC2)
+#define TWO_ROWS(p) (IS_ARP(p) || IS_EUC(p))         /* eight knobs in one window: SEL takes the four from one row to the other */
 #define IS_LFO(p) ((p) == PG_LFO || (p) == PG_LFO2)
 #define IS_MORE(p) ((p) == PG_MORE || (p) == PG_MORE2)
 #define IS_SEQ(p) ((p) >= PG_STEP && (p) <= PG_TRACK)
@@ -123,7 +126,7 @@ static const char *const K_NAME[NPG][4] = {
     {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"RATE", "DEPTH", "WAVE", "TARGET"},
     {"ECHO", "DELAY", "REVERB", "PUMP"}, {"MODE", "RATE", "LENGTH", "GATE"}, {"NOTE", "VEL", "LENGTH", "GATE"}, {"SLIDE", "CHANCE", "ROLL", "ROTATE"},
     {"TONE", "MOVE", "VARY", "LEVEL"}, {"TEMPO", "SWING", "HUMAN", "PITCH"},
-    {"ROOT", "SCALE", "CHORD", "SNAP"}, {"TRACK", "LEVEL", "PAN", "ACTIVE"}, {"OCTAVE", "HOLD", "SWING", "ACCENT"}, {"PUNCH", "DRIVE", "DECAY", "CRUSH"}, {"TUNE", "LOWCUT", "DRIFT", "WIDTH"}, {"FILTER", "GLUE", "DELAY", "REVERB"}, {"CLICK", "CHANNEL", "GLOW", "START"}, {"FREQ", "RESO", "TYPE", "ENV"}, {"SLOT", "CURSOR", "LETTER", "NAME"}, {"THEME", "COLOR", "SCREEN", "FONT"}, {"GATE", "PHASER", "FLANGE", "RING"}, {"RATE", "DEPTH", "WAVE", "TARGET"}};
+    {"ROOT", "SCALE", "CHORD", "SNAP"}, {"TRACK", "LEVEL", "PAN", "ACTIVE"}, {"OCTAVE", "HOLD", "SWING", "ACCENT"}, {"PUNCH", "DRIVE", "DECAY", "CRUSH"}, {"TUNE", "LOWCUT", "DRIFT", "WIDTH"}, {"FILTER", "GLUE", "DELAY", "REVERB"}, {"CLICK", "CHANNEL", "GLOW", "START"}, {"FREQ", "RESO", "TYPE", "ENV"}, {"SLOT", "CURSOR", "LETTER", "NAME"}, {"THEME", "COLOR", "SCREEN", "FONT"}, {"GATE", "PHASER", "FLANGE", "RING"}, {"RATE", "DEPTH", "WAVE", "TARGET"}, {"PULSE1", "PULSE2", "LENGTH", "EUCLID"}, {"ROT 1", "ROT 2", "ROTATE", "LOGIC"}};
 /* the highest value of each knob (small ones are lists: a detent each) */
 #define NAMODE 24
 #define NARATE 7
@@ -440,7 +443,7 @@ static float step_left;
 static uint32_t beat_samples;
 static float ext_step;                       /* a step's length as the clock coming in gives it, samples; 0 not known */
 static uint32_t ext_gap;
-static struct { int8_t n[10]; volatile uint8_t count; uint8_t m, down, ln; int8_t o[10], walk; int32_t i, last[4]; float left, gate; } arp;
+static struct { int8_t n[10]; volatile uint8_t count; uint8_t m, down, ln; int8_t o[10], walk, log[32]; int32_t i, last[4]; float left, gate; } arp;
 
 static float rand01(void) { rnd ^= rnd << 13; rnd ^= rnd >> 17; rnd ^= rnd << 5; return (float)(rnd >> 8) / 16777216.0f; }
 static int mono(uint32_t t) { return CFG[MACH(t)].mono; }
@@ -603,7 +606,7 @@ static void arp_run(float n)
     k = arp_pick(p[0], (uint32_t)arp.i, c, oc, &acc);
     if (p[0] == 4u) k = (int32_t)(rand01() * (float)(c * oc)) % (c * oc);
     else if (p[0] == 13u) k = arp.walk = (int8_t)clamp(arp.walk + (int32_t)(rand01() * 5.0f) - 2, 0, c * oc - 1);
-    arp_quiet();
+    arp_quiet(); arp.log[arp.i & 31] = (int8_t)k;
     if (k < 0) return;
     vel = 0.8f + (float)x[AX_ACC] / 127.0f * (acc ? 0.2f : -0.45f);
     if (p[0] == 14u) {                       /* CHD: all of them; an octave more each time round */
@@ -629,6 +632,30 @@ static void step_fire(uint32_t m, const step_t *s)
         if (mono(m)) break;
     }
 }
+/* The euclidean sequencer, for a track that has it on: the steps written stay as they are and give the notes; when they sound is
+ * up to two circles of pulses, each as evenly spread as they can be, turned by its own ROT, brought together by LOGIC, and
+ * turned once more. It goes by its own LENGTH, whatever the sequence's */
+enum { EU_P1, EU_P2, EU_LEN, EU_ON, EU_R1, EU_R2, EU_ROT, EU_OP };
+static const char *const EU_OPS[4] = {"OR", "AND", "XOR", "SUB"};
+static uint8_t eu[NT][8], eu_from[NT]; static step_t eu_s[NT];      /* (a project keeps the first); eu_from: this step came from there */
+static void eu_init(uint32_t t) { static const uint8_t D[8] = {5, 0, 16, 0, 0, 0, 0, 0}; memcpy(eu[t], D, 8u); if (MACH(t) == M_KICK) eu[t][EU_P1] = 4; }
+static uint32_t eu_len(uint32_t m) { uint32_t l = eu[m][EU_LEN]; return l < 2u ? 2u : l > 32u ? 32u : l; }
+static uint32_t eu_hit(uint32_t m, uint32_t i)      /* step i: bit 0 it sounds, bit 1 the first circle has it, bit 2 the second */
+{
+    const uint8_t *q = eu[m]; uint32_t l = eu_len(m), j, a, b, p1 = q[EU_P1] > l ? l : q[EU_P1], p2 = q[EU_P2] > l ? l : q[EU_P2], op = q[EU_OP] & 3u;
+    j = (i % l + l - q[EU_ROT] % l) % l;
+    a = (j + l - q[EU_R1] % l) % l * p1 % l < p1; b = (j + l - q[EU_R2] % l) % l * p2 % l < p2;
+    return (op == 0 ? a | b : op == 1u ? a & b : op == 2u ? a ^ b : a & (b ^ 1u)) | a << 1 | b << 2;
+}
+static void eu_step(uint32_t m, uint32_t pos, uint32_t i, step_t *o)      /* what sounds there: the step written at that place, or the last one before it; with nothing written, the key's root */
+{
+    static const step_t N = {{36, -1, -1, -1}, 1, 104, 1, 0, 127, 1, 0, 0}; uint32_t len = g.len[g.pat][m], k, d; const step_t *s = 0;
+    for (k = 0; k < len; k++) { s = stp(m, (pos + len - k) % len); if (s->on) break; }
+    if (k < len) { *o = *s; if (k) { o->rep = 1; o->slide = 0; } if (o->vel < 80u) o->vel = 80; o->chance = 127; }
+    else { *o = N; if (!drum(m)) o->note[0] = (int8_t)((CFG[MACH(m)].bass ? 24 : 48) + g.root); }
+    for (d = 1; d < 16u && !(eu_hit(m, i + d) & 1u); d++) ;
+    if (o->len > d) o->len = (uint8_t)d;      /* (it lets go before the next) */
+}
 static void step_play(uint32_t m)
 {
     track_t *t = &tk[m];
@@ -637,13 +664,15 @@ static void step_play(uint32_t m)
     float ss = step_samples();
     t->pos = (int8_t)(tick % len);
     s = stp(m, (uint32_t)t->pos); nx = stp(m, ((uint32_t)t->pos + 1u) % len);
+    eu_from[m] = eu[m][EU_ON];
+    if (eu_from[m]) { if (g.mute[m] || !(eu_hit(m, tick) & 1u)) return; eu_step(m, (uint32_t)t->pos, tick, &eu_s[m]); s = nx = &eu_s[m]; }
     if (!s->on || g.mute[m] || (s->chance < 127u && rand01() * 127.0f > (float)s->chance)) return;
     t->tone = s->tone ? s->tone / 127.0f : -1.0f;
     t->move = s->move ? s->move / 127.0f : -1.0f;
     step_fire(m, s);
     t->roll_n = (int8_t)(s->rep - 1);
     t->roll_int = t->roll_left = ss / (float)s->rep;
-    t->gate_left = s->rep > 1 ? t->roll_int * 0.6f : s->len > 1 ? ss * ((float)s->len - 0.08f) : ss * (nx->on && nx->slide ? 1.2f : 0.55f);
+    t->gate_left = s->rep > 1 ? t->roll_int * 0.6f : s->len > 1 ? ss * ((float)s->len - 0.08f) : ss * (nx != s && nx->on && nx->slide ? 1.2f : 0.55f);
 }
 static float clk_a, clk_f, clk_p, late;     /* the metronome's blip; and how late HUMAN has this step */
 static void song_beat(void);
@@ -671,7 +700,7 @@ static void clock_run(float n)
     for (m = 0; m < NT; m++) {
         track_t *t = &tk[m];
         if (t->gate_left > 0.0f && (t->gate_left -= n) <= 0.0f) seq_release(m);
-        if (t->roll_n > 0 && (t->roll_left -= n) <= 0.0f && t->pos >= 0) { t->roll_n--; t->roll_left += t->roll_int; step_fire(m, stp(m, (uint32_t)t->pos)); t->gate_left = t->roll_int * 0.6f; }
+        if (t->roll_n > 0 && (t->roll_left -= n) <= 0.0f && t->pos >= 0) { t->roll_n--; t->roll_left += t->roll_int; step_fire(m, eu_from[m] ? &eu_s[m] : stp(m, (uint32_t)t->pos)); t->gate_left = t->roll_int * 0.6f; }
     }
     arp_run(n);
     if (!playing || ext_clock) return;
@@ -1517,9 +1546,10 @@ static void song_defaults(void)
     t = gx[GX_CLICK]; gx_init(); gx[GX_CLICK] = (uint8_t)t;
     for (t = 0; t < NMACH; t++) { more_init(morem[t]); more2_init(morem2[t]); flt_zone(fltm[t], t); fx2_init(fx2m[t]); lf2_init(lf2m[t]); }
     for (t = 0; t < NT; t++) { fx2_init(fx2[t]); lf2_init(lf2[t]); }
+    memset(eu, 0, sizeof eu);
     g.magic = MAGIC; g.bpm = 140; g.root = 9; txt(g.name, "VITXLIE");
     for (m = 0; m < NT; m++) {
-        g.mach[m] = MM[m]; preset_load(m, 0); flat(m); g.level[m] = LV[m]; g.vary[m] = 64;
+        g.mach[m] = MM[m]; eu_init(m); preset_load(m, 0); flat(m); g.level[m] = LV[m]; g.vary[m] = 64;
         for (t = 0; t < NPAT; t++) { g.len[t][m] = PG16; for (s = 0; s < NS; s++) { step_t x = {{(int8_t)(drum(m) ? 36 : bass(m) ? 33 : 57), -1, -1, -1}, 0, 96, 1, 0, 127, 1, 0, 0}; sq[t][m][s] = x; } }
     }
     /* A: the four together, in A minor */
@@ -1550,9 +1580,10 @@ static void song_defaults(void)
 #define NPROJ 8
 #define SLOT0 0x9A000u
 #define SLOTB 0x8000u
-typedef struct { song_t g; uint16_t on[NT]; uint8_t pan[NT], arpx[NT][4], more[NT][4], morem[NMEM][4], more2[NT][4], morem2[NMEM][4], gx[NGX], mem2[NM17 - NMEM][NPP][4], have2[NM17 - NMEM], morex[NM17 - NMEM][4], morex2[NM17 - NMEM][4], flt[NT][4], fltm[NM17][4], memx[NMX][NPP][4], havex[NMX], morexx[NMX][4], morex2x[NMX][4], fltx[NMX][4], tag, fx2[NT][4], fx2m[NMACH][4], lf2[NT][4], lf2m[NMACH][4]; } head_t;         /* on: pattern shown's first 16 steps, a bit each, for the list */
+typedef struct { song_t g; uint16_t on[NT]; uint8_t pan[NT], arpx[NT][4], more[NT][4], morem[NMEM][4], more2[NT][4], morem2[NMEM][4], gx[NGX], mem2[NM17 - NMEM][NPP][4], have2[NM17 - NMEM], morex[NM17 - NMEM][4], morex2[NM17 - NMEM][4], flt[NT][4], fltm[NM17][4], memx[NMX][NPP][4], havex[NMX], morexx[NMX][4], morex2x[NMX][4], fltx[NMX][4], tag, fx2[NT][4], fx2m[NMACH][4], lf2[NT][4], lf2m[NMACH][4], tag27, eu[NT][8]; } head_t;         /* on: pattern shown's first 16 steps, a bit each, for the list */
 _Static_assert(sizeof(head_t) <= 0x800, "a project's head");
 #define TAG26 0xA6u                          /* tag: what comes after it was written (it was not, before the second row and the second LFO) */
+#define TAG27 0xA7u                          /* tag27: and the same for the euclidean sequencer */
 #define ROOM_STEPS (SLOTB - 0x800u)
 /* the shape of a project while there were eight tracks */
 typedef struct { uint32_t magic; uint8_t p[8][NPP][4], preset[8], level[8], mute[8], vary[8], len[NPAT][8], mach[8], mem[NMEM][NPP][4], have[NMEM], root, scale, chord, snap; char name[9]; uint8_t trk, bpm, swing, chan, pat; int8_t shift; uint8_t rsv[2]; } song8_t;
@@ -1642,7 +1673,7 @@ static void song_blank(void)                /* every step of every machine, in t
     hush = 1; beat_left = 0; arp_stop();
     for (t = 0; t < NT; t++) seq_release(t);
     for (pt = 0; pt < NPAT; pt++) for (t = 0; t < NT; t++) { g.len[pt][t] = PG16; for (s = 0; s < NS; s++) { step_t x = {{(int8_t)(drum(t) ? 36 : bass(t) ? 33 : 57), -1, -1, -1}, 0, 100, 1, 0, 127, 1, 0, 0}; sq[pt][t][s] = x; } }
-    for (t = 0; t < NT; t++) { g.mute[t] = 0; tk[t].roll_n = 0; }
+    for (t = 0; t < NT; t++) { g.mute[t] = 0; tk[t].roll_n = 0; eu[t][EU_ON] = 0; }
     g.pat = 0; txt(g.name, "NEW"); slot = -1; base_all(); undo_m = -1; unsaved = 0; undo_snd = 0; hush = 0;
 }
 static uint32_t boots;                       /* how many times it has been turned on: each start its own song */
@@ -1656,7 +1687,7 @@ static int proj_save(uint32_t i)
     if (proj_erase(i) || !steps_put(at, (int)lean)) return -1;
     head_buf.g = g;
     for (t = 0; t < NT; t++) { head_buf.on[t] = 0; for (s = 0; s < 16u; s++) if (s < g.len[g.pat][t] && stp(t, s)->on) head_buf.on[t] |= (uint16_t)(1u << s); }
-    head_buf.tag = TAG26; memcpy(head_buf.fx2, fx2, sizeof fx2); memcpy(head_buf.fx2m, fx2m, sizeof fx2m); memcpy(head_buf.lf2, lf2, sizeof lf2); memcpy(head_buf.lf2m, lf2m, sizeof lf2m);
+    head_buf.tag27 = TAG27; memcpy(head_buf.eu, eu, sizeof eu); head_buf.tag = TAG26; memcpy(head_buf.fx2, fx2, sizeof fx2); memcpy(head_buf.fx2m, fx2m, sizeof fx2m); memcpy(head_buf.lf2, lf2, sizeof lf2); memcpy(head_buf.lf2m, lf2m, sizeof lf2m);
     memcpy(head_buf.gx, gx, sizeof gx); memcpy(head_buf.flt, flt, sizeof flt); memcpy(head_buf.fltm, fltm, sizeof head_buf.fltm); memcpy(head_buf.memx, mem2[NM17 - NMEM], sizeof head_buf.memx); memcpy(head_buf.havex, have2 + (NM17 - NMEM), sizeof head_buf.havex); memcpy(head_buf.morexx, morem[NM17], sizeof head_buf.morexx); memcpy(head_buf.morex2x, morem2[NM17], sizeof head_buf.morex2x); memcpy(head_buf.fltx, fltm[NM17], sizeof head_buf.fltx); memcpy(head_buf.pan, pan, sizeof pan); memcpy(head_buf.arpx, arpx, sizeof arpx); memcpy(head_buf.more, more, sizeof more); memcpy(head_buf.morem, morem, sizeof head_buf.morem); memcpy(head_buf.more2, more2, sizeof more2); memcpy(head_buf.morem2, morem2, sizeof head_buf.morem2); memcpy(head_buf.mem2, mem2, sizeof head_buf.mem2); memcpy(head_buf.have2, have2, sizeof head_buf.have2); memcpy(head_buf.morex, morem[NMEM], sizeof head_buf.morex); memcpy(head_buf.morex2, morem2[NMEM], sizeof head_buf.morex2);
     if (plat_data_write(SLOT0 + i * SLOTB, &head_buf, sizeof head_buf)) return -1;
     slot = (int8_t)i; unsaved = 0; slot_keep();
@@ -1677,6 +1708,7 @@ static int proj_load(uint32_t i)
         if (t < NT) { fx2_init(fx2[t]); lf2_init(lf2[t]); if (h->tag == TAG26) { if (small4(h->fx2[t])) memcpy(fx2[t], h->fx2[t], 4u); if (small4(h->lf2[t]) && h->lf2[t][3] < NLT) memcpy(lf2[t], h->lf2[t], 4u); } }
         fx2_init(fx2m[t]); lf2_init(lf2m[t]); if (h->tag == TAG26) { if (small4(h->fx2m[t])) memcpy(fx2m[t], h->fx2m[t], 4u); if (small4(h->lf2m[t]) && h->lf2m[t][3] < NLT) memcpy(lf2m[t], h->lf2m[t], 4u); }
     }
+    for (t = 0; t < NT; t++) { eu_init(t); if (h->tag27 == TAG27 && small4(h->eu[t]) && small4(h->eu[t] + 4)) memcpy(eu[t], h->eu[t], 8u); }
     for (t = 0; t < NMACH; t++) flt_from(fltm[t], t < NM17 ? h->fltm[t] : h->fltx[t - NM17]);
     for (t = 0; t < NMEM; t++) { more_from(morem[t], h->morem[t]); more2_from(morem2[t], h->morem2[t]); }
     for (t = NMEM; t < NMACH; t++) {
@@ -2167,7 +2199,7 @@ void app_init(void)
 #define C_NAME RGB(168, 85, 255)              /* the name, in the intro only */
 #define C_HOT RGB(255, 44, 44)                /* recording, silenced, and what cannot be undone */
 static struct {
-    uint32_t keys, btn, last, seq_t, hot_t[4], bpm_t, ask_t, name_t, msg_t, vary_t, intro_t, sel_t, rec_t, hint_t, glo_t, glo_ask, blank_ask, hint_h, busy_t;
+    uint32_t keys, btn, last, seq_t, hot_t[4], bpm_t, ask_t, name_t, msg_t, vary_t, intro_t, sel_t, rec_t, hint_t, row_t, glo_t, glo_ask, blank_ask, hint_h, busy_t;
     uint8_t page, seq_page, pslot, cursor, ask, ring;      /* ring: SEQ is seen round. rp: the place on it the knobs are on; rb: the step of the song at the top */
     int32_t rp, rb; uint32_t home_t, hold_t, ring_t, oct_t, edit_t, picked; uint8_t home_on, hb, hold_on, was_ring, edit_used, oct_b, rset, mix_n, mix_pg, mix_at[2];      /* rset: the ring's own knobs. mix: how many of its pages were seen, the one shown (its first track), and where one was on each */
     uint8_t boot_kept, glo_long, rec_long, held_used, seq_long, sel_long, back, intro, rec_n;
@@ -2704,6 +2736,13 @@ static void pic_fx(uint16_t c)               /* both rows, four and four; the on
 static step_t *cur(void) { return stp(g.trk, (uint32_t)ui.sel); }
 #define RSET (ui.ring && ui.rset && IS_SEQ(ui.page))
 static const char *const R_NAME[4] = {"TRACK", "ACTIVE", "LENGTH", "ROTATE"};
+static const step_t *shown(uint32_t m, uint32_t i)      /* step i as it sounds this time round: the one written, or the euclidean one */
+{
+    static step_t q; uint32_t from = tk[m].pos >= 0 && tick < 0x7FFFFFFFu ? tick - tick % g.len[g.pat][m] : 0u;
+    if (!eu[m][EU_ON]) return stp(m, i);
+    if (eu_hit(m, from + i) & 1u) eu_step(m, i, from + i, &q); else { q = *stp(m, i); q.on = 0; }
+    return &q;
+}
 static uint32_t sq_knob(uint32_t k) { return RSET ? (k < 2u ? 20u + k : k == 2u ? 2u : 7u) : (ui.page - PG_STEP) * 4u + k; }
 static int32_t value(uint32_t k)                      /* what knob k holds on this page, 0..127 for its bar */
 {
@@ -2716,6 +2755,7 @@ static int32_t value(uint32_t k)                      /* what knob k holds on th
     if (ui.page == PG_LFO2) return lf2[m][k] * 127 / PMAX[PG_LFO][k];
     if (ui.page == PG_FILT) return k == 2u ? flt[m][2] * 127 / (NFL - 1) : flt[m][k];
     if (IS_MORE(ui.page)) return ui.page == PG_MORE2 && !k ? (more[m][MO_TUNE] - 40) * 127 / 48 : *mo(m, ui.page, k);
+    if (IS_EUC(ui.page)) { uint32_t l = eu_len(m), q = eu[m][(ui.page == PG_EUC2) * 4u + k]; return ui.page == PG_EUC ? k == 2u ? (int32_t)l * 127 / 32 : k == 3u ? (int32_t)q * 127 : (int32_t)(q * 127u / l) : k == 3u ? (int32_t)q * 127 / 3 : (int32_t)(q * 127u / l); }
     if (ui.page == PG_ARP2) return !k ? g.p[m][PG_ARP][2] * 127 / 3 : k == 1u ? arpx[m][1] * 127 : arpx[m][k];
     if (ui.page == PG_ARP && k == 2u) return arpx[m][AX_LEN] * 127 / (NLEN - 1);
     if (ui.page < NPP) return g.p[m][ui.page][KP(ui.page, k)] * 127 / PMAX[ui.page][k];
@@ -2757,6 +2797,7 @@ static void value_text(uint32_t k, char *b)
     else if (IS_LFO(ui.page) && k != 1u) txt(b, k == 0 ? L_RATE[v & 7u] : k == 2 ? L_WAVE[v & 3u] : lfo_name(g.trk, v, ui.hot[3] > 0.0f));
     else if (ui.page == PG_FILT && k == 2u) txt(b, FL_NAME[flt[g.trk][2] % NFL]);
     else if (ui.page == PG_FILT && k == 3u) { int32_t q = (int32_t)flt[g.trk][3] - 64; if (q > 0) *b++ = '+'; num(q, b); }
+    else if (IS_EUC(ui.page)) { v = eu[g.trk][(ui.page == PG_EUC2) * 4u + k]; if (k == 3u) txt(b, ui.page == PG_EUC2 ? EU_OPS[v & 3u] : v ? "ON" : "OFF"); else num((int32_t)v, b); }
     else if (ui.page == PG_ARP && k < 2u) txt(b, k ? A_RATE[v % NARATE] : A_MODE[v % NAMODE]);
     else if (ui.page == PG_ARP && k == 2u) { v = LENS[arpx[g.trk][AX_LEN]]; if (v) num((int32_t)v, b); else txt(b, "AUT"); }
     else if (ui.page == PG_MORE ? k == 2u : ui.page == PG_MORE2 && k == 0) { int32_t q = (int32_t)*mo(g.trk, ui.page, k) - 64; if (q > 0) *b++ = '+'; num(q, b); }
@@ -2804,25 +2845,37 @@ static void pic_lfo(uint16_t c)              /* two turns of the wave, and where
         last = y;
     }
 }
-static void pic_arp(uint16_t c)              /* the phrase as it will be played: a column a step (32 at most, the page it is on), the accents taller, the rests a dot */
+/* the phrase as it will be played, and as it is: a column a step (32 at most, the page it is on), marked at each beat. What has
+ * sounded is bright, what is to come waits, dimmer, and the step sounding is white. Under it, the same as a rhythm: full where
+ * there is a note, taller with an accent. With no key down, it goes by in silence, so that its pace can be seen */
+static void pic_arp(uint16_t c)
 {
-    const uint8_t *p = g.p[g.trk][PG_ARP]; uint32_t len = arp_wrap(g.trk), i, off = 0, live = arp.count && arp.m == g.trk; float w;
-    int32_t cn = live ? arp.count : 3, oc = p[2] + 1, n = cn * oc, k, acc, now = live ? arp.i : -1, cols, x, x1;
+    static const uint8_t BT[NARATE] = {1, 2, 4, 8, 3, 6, 4};      /* RATE: how many make a beat */
+    const uint8_t *p = g.p[g.trk][PG_ARP], *q = arpx[g.trk]; uint32_t len = arp_wrap(g.trk), i, off = 0, live = arp.count && arp.m == g.trk && p[0]; float w, f;
+    int32_t cn = live ? arp.count : 3, oc = p[2] + 1, n = cn * oc, k, r, acc, now = live ? arp.i : -1, cols, x, x1, bt = BT[p[1] % NARATE];
+    enum { TOP = 48, BOT = 141 };
     if (p[0] >= 16u) n = cn * (oc > 1 ? oc + 1 : 2);
-    cols = len ? (int32_t)len : 16; if (cols > 32) { cols = 32; if (now >= 0) off = (uint32_t)now / 32u * 32u; } else if (!len && now >= 0) off = (uint32_t)now / 16u * 16u;
+    if (p[0] == 14u) n = cn;
+    cols = len ? (int32_t)len : 16;
+    if (!live && p[0]) { f = (playing && tick < 0x7FFFFFFFu ? (float)(tick & 1023u) + fm_clampf(1.0f - step_left / step_samples(), 0.0f, 1.0f) : ui.t * SR / step_samples()) / A_LEN[p[1] % NARATE]; now = (int32_t)f % cols; }
+    if (cols > 32) { cols = 32; if (now >= 0) off = (uint32_t)now / 32u * 32u; } else if (!len && now >= 0) off = (uint32_t)now / 16u * 16u;
     w = 240.0f / (float)cols;
     for (i = 0; (int32_t)i < cols; i++) {
-        int32_t at = (int32_t)(i + off), h, y; if (len && at >= (int32_t)len) break;
+        int32_t at = (int32_t)(i + off), h, y, was = live && at < now, is = at == now, beat = at % bt == 0, sw; uint16_t cc; if (len && at >= (int32_t)len) break;
         x = (int32_t)((float)i * w); x1 = (int32_t)((float)(i + 1u) * w) - 1;
-        cv_rect(x, 50, x1 - x, 128, shade(c, at == now ? 0.42f : i & 3u ? 0.09f : 0.16f));
-        k = p[0] ? arp_pick(p[0], (uint32_t)at, cn, oc, &acc) : 0; if (!p[0]) acc = 0;
-        if (k < 0) { cv_rect((x + x1) / 2 - 1, 172, 2, 2, shade(c, 0.4f)); continue; }
-        h = 4 + (acc ? arpx[g.trk][AX_ACC] / 14 : 0); y = 168 - k * 106 / (n > 1 ? n - 1 : 1); if (y < 52 + h) y = 52 + h;
-        k = (x1 - x) * (30 + p[3]) / 157; if (k < 2) k = 2;
-        cv_rect(x + (i & 1u ? arpx[g.trk][AX_SWING] * (x1 - x - k) / 127 : 0), y - h + 4, k, h, !p[0] ? shade(c, 0.3f) : at == now ? th_hi : c);
+        cv_rect(x, TOP, x1 - x, BOT - TOP, shade(c, is ? live ? 0.42f : 0.24f : beat ? 0.17f : 0.07f));
+        if (beat) cv_rect(x, TOP, 1, BOT - TOP + 15, shade(C_UI, 0.5f));
+        k = p[0] ? arp_pick(p[0], (uint32_t)at, cn, oc, &acc) : -1; if (!p[0]) acc = 0;
+        if (live && at <= now && p[0] != 14u) k = arp.log[at & 31];      /* (what chance gave it) */
+        cc = !p[0] ? shade(c, 0.3f) : is ? live ? th_hi : c : shade(c, was || !live ? 1.0f : 0.55f);
+        h = k < 0 ? 0 : acc && q[AX_ACC] > 20u ? 11 : 6;
+        cv_rect(x + 1, 155 - (h ? h : 2), x1 - x - 1 > 0 ? x1 - x - 1 : 1, h ? h : 2, h ? cc : shade(c, is ? 0.7f : 0.25f));
+        if (k < 0) continue;
+        r = (x1 - x) * (20 + p[3]) / 147; if (r < 2) r = 2; h = cols > 16 ? 5 : 7;
+        sw = at & 1 ? q[AX_SWING] * (x1 - x - r) / 127 : 0; if (k >= n) k = n - 1;
+        for (acc = p[0] == 14u ? 0 : k; acc <= (p[0] == 14u ? cn - 1 : k); acc++) { y = BOT - 3 - h - acc * (BOT - TOP - 6 - h) / (n > 1 ? n - 1 : 1); cv_rect(x + sw, y, r, h, cc); }
     }
-    if (len > 32u) for (i = 0; i * 32u < len; i++) cv_rect(4 + (int32_t)i * 12, 183, 10, 4, i == off / 32u ? th_hi : shade(c, 0.35f));      /* the pages of a long one */
-    if (arpx[g.trk][AX_HOLD]) big(236 - big_w("HOLD", 2), 182, "HOLD", 2, live ? th_hi : shade(c, 0.6f));
+    if (len > 32u) for (i = 0; i * 32u < len; i++) cv_rect(4 + (int32_t)i * 12, 159, 10, 3, i == off / 32u ? th_hi : shade(c, 0.35f));      /* the pages of a long one */
 }
 
 /* the four tracks as lanes: the one shown is open, its notes at their pitch; the others stay in sight, thin */
@@ -2834,6 +2887,7 @@ static void pic_seq(uint32_t now)
     for (m = TP0; m < TP0 + TPN; m++) {
         int32_t h = (TPN < PGT ? 18 : 8) + (int32_t)(ui.lane[m] * (TPN < PGT ? 60.0f : 66.0f)), lo = 127, hi = 0, len = g.len[g.pat][m], me = m == g.trk, off = len > pg ? pg : 0, pos = tk[m].pos - off, nh = (h < 12 ? 2 : 3) + (int32_t)(ui.lane[m] * 4.0f);
         uint16_t c = g.mute[m] ? GR(56, 56, 58) : me ? MC(m) : GR(132, 131, 136);
+        if (eu[m][EU_ON] && me) for (i = 0; i < (uint32_t)len; i++) if (stp(m, i)->on && (int32_t)i >= off && (int32_t)i < off + PG16) cv_rect(((int32_t)i - off) * 15 + 5, y + h - 4, 5, 2, shade(C_UI, 0.6f));      /* (what is written, under it) */
         for (i = 0; i < (uint32_t)len; i++) { const step_t *s = stp(m, i); if (s->on) for (k = 0; k < 4u; k++) if (s->note[k] >= 0) { lo = lo < s->note[k] ? lo : s->note[k]; hi = hi > s->note[k] ? hi : s->note[k]; } }
         if (hi < lo) lo = hi = 60;
         if (hi - lo < 7) { lo -= drum(m) ? 4 : 2; hi = lo + 9; }
@@ -2843,7 +2897,7 @@ static void pic_seq(uint32_t now)
             cv_rect(x, y, 13, h, (int32_t)i == pos ? shade(C_UI, 0.55f) : shade(C_UI, i % 4u ? 0.10f : 0.17f));
         }
         for (i = 0; i < PG16 && (int32_t)i + off < len; i++) {
-            const step_t *s = stp(m, i + (uint32_t)off);
+            const step_t *s = shown(m, i + (uint32_t)off);
             int32_t x = (int32_t)i * 15 + 1, w, r;
             uint16_t cc;
             if (!s->on) continue;
@@ -2920,6 +2974,24 @@ static void strip(uint16_t c)                      /* the four knobs, along the 
     if (ui.ring && IS_SEQ(ui.page)) { if (ui.hot[0] + ui.hot[1] + ui.hot[2] + ui.hot[3] <= 0.0f) return; cv_rect(0, 200, 240, 40, C_BLACK); }       /* (on the ring, only while a knob turns) */
     uint32_t k;
     char b[12];
+    if (TWO_ROWS(ui.page)) {                 /* both rows are there; the one the knobs are on, lit. The one being turned fills with its machine's colour */
+        uint32_t was = ui.page, r, a = was == PG_ARP2 || was == PG_EUC2, p0 = IS_ARP(was) ? PG_ARP : PG_EUC, p1 = IS_ARP(was) ? PG_ARP2 : PG_EUC2;
+        for (r = 0; r < 2u; r++) {
+            int32_t y = 166 + (int32_t)r * 38; ui.page = (uint8_t)(r ? p1 : p0);
+            if (r == a) cv_rect(0, y + 2, 2, 30, c);
+            for (k = 0; k < 4u; k++) {
+                int32_t x = 5 + (int32_t)k * 58, on = r == a, hot = on && ui.hot[k] > 0.05f, sw = (p0 == PG_ARP ? r : !r) && k == (p0 == PG_ARP ? 1u : 3u); value_text(k, b);
+                if (hot) cv_rect(x, y - 1, 56, 36, MC(g.trk));
+                big(x + 3, y + 3, K_NAME[ui.page][k], 2, hot ? C_INK : on ? c : shade(c, 0.45f));
+                if (sw) {                    /* ON or OFF: a switch */
+                    int32_t v = b[1] == 'N'; uint16_t f = hot ? C_INK : v ? shade(c, on ? 1.0f : 0.5f) : shade(C_UI, on ? 0.5f : 0.3f);
+                    cv_rect(x + 5, y + 17, 26, 14, f); cv_rect(x + 3, y + 19, 30, 10, f); if (!v) { cv_rect(x + 6, y + 19, 24, 10, hot ? MC(g.trk) : C_BLACK); }
+                    cv_rect(v ? x + 21 : x + 7, y + 20, 8, 8, v ? hot ? MC(g.trk) : C_BLACK : hot ? C_INK : shade(th_hi, on ? 0.8f : 0.45f));
+                } else big(x + 3, y + 17, b, 3, hot ? C_INK : on ? th_hi : shade(th_hi, 0.45f));
+            }
+        }
+        ui.page = (uint8_t)was; return;
+    }
     if (IS_FX(ui.page)) return;              /* (its names are under the drawings) */
     for (k = 0; k < 4u; k++) {
         int32_t x = 5 + (int32_t)k * 58, f = clamp(value(k), 0, 127) * 50 / 127, up = (int32_t)(ui.hot[k] * 30.0f);
@@ -3082,6 +3154,29 @@ static void thin(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t w, uint
 #define RCY 139
 #define RR 84
 static void ring_xy(float turn, float r, int32_t *x, int32_t *y) { *x = RCX + (int32_t)(fm_sin_turns(turn + 1.0f) * r + 128.5f) - 128; *y = RCY - (int32_t)(fm_sin_turns(turn + 1.25f) * r + 128.5f) + 128; }
+/* the euclidean sequencer: a circle, so that it is not taken for the arpeggio. Outside, what sounds, joined up; inside it, the two
+ * circles of pulses it comes from. The hand is where it is now. At the left how many sound, at the right what LOGIC keeps */
+static void eu_xy(float turn, float r, int32_t *x, int32_t *y) { *x = 120 + (int32_t)(fm_sin_turns(turn + 1.0f) * r + 128.5f) - 128; *y = 104 - (int32_t)(fm_sin_turns(turn + 1.25f) * r + 128.5f) + 128; }
+static void pic_euc(uint16_t c)
+{
+    const uint8_t *q = eu[g.trk]; int32_t l = (int32_t)eu_len(g.trk), i, j, n = 0, x, y, x1, y1, fx = 0, fy = 0, lx = 0, ly = 0, run = playing && tick < 0x7FFFFFFFu, now = run ? (int32_t)(tick % (uint32_t)l) : -1, w = l > 20 ? 7 : 9, on = q[EU_ON]; float z = on ? 1.0f : 0.4f; char b[12];
+    for (i = 0; i < l; i++) if (eu_hit(g.trk, (uint32_t)i) & 1u) { eu_xy((float)i / (float)l, 49.0f, &x, &y); if (n++) thin(lx, ly, x, y, 1, shade(c, 0.55f * z)); else { fx = x; fy = y; } lx = x; ly = y; }
+    if (n > 2) thin(lx, ly, fx, fy, 1, shade(c, 0.55f * z));
+    if (now >= 0) { eu_xy((float)now / (float)l, 9.0f, &x, &y); eu_xy((float)now / (float)l, 41.0f, &x1, &y1); thin(x, y, x1, y1, 2, shade(th_hi, 0.6f * z)); }
+    for (i = 0; i < l; i++) {
+        uint32_t h = eu_hit(g.trk, (uint32_t)i); int32_t is = i == now; float t = (float)i / (float)l;
+        for (j = 0; j < 2; j++) if (j ? q[EU_P2] : 1) { eu_xy(t, j ? 21.0f : 33.0f, &x, &y); if (h >> (j + 1) & 1u) cv_rect(x - 2, y - 2, 4, 4, is && on ? th_hi : j ? shade(C_UI, z) : shade(c, 0.8f * z)); else cv_rect(x - 1, y - 1, 1, 1, shade(C_UI, 0.4f * z)); }
+        eu_xy(t, 49.0f, &x, &y);
+        if (h & 1u) { if (is && on) cv_rect(x - w / 2 - 3, y - w / 2 - 3, w + 6, w + 6, shade(c, 0.5f)); cv_rect(x - w / 2, y - w / 2, w, w, is && on ? th_hi : shade(c, z)); }
+        else cv_rect(x - 1, y - 1, 3, 3, shade(is ? th_hi : C_UI, is ? z : 0.45f * z));
+    }
+    num(n, b); big(33 - big_w(b, 6) / 2, 82, b, 6, on ? th_hi : shade(th_hi, 0.4f));
+    txt(b, "OF "); num(l, b + 3); big(33 - big_w(b, 2) / 2, 118, b, 2, shade(C_UI, 0.8f * z));
+    for (y = 0; y < 14; y++) for (x = 0; x < 20; x++) {      /* two fields, one over the other: full, what stays */
+        float dy = ((float)y - 6.5f) * ((float)y - 6.5f), da = ((float)x - 6.5f) * ((float)x - 6.5f) + dy, db = ((float)x - 12.5f) * ((float)x - 12.5f) + dy; int32_t A = da < 45.0f, B = db < 45.0f, e = (A && da > 30.0f) || (B && db > 30.0f), k = (q[EU_OP] & 3u) == 0u ? A | B : (q[EU_OP] & 3u) == 1u ? A & B : (q[EU_OP] & 3u) == 2u ? A ^ B : A && !B;
+        if (k || e) cv_rect(180 + x * 3 - 3, 83 + y * 3, 3, 3, shade(c, (k ? 1.0f : 0.35f) * z));
+    }
+}
 /* each track is a figure: a corner for every step that sounds in this bar, in its machine's colour, one inside another. A hand
  * goes round as it plays and lights the corners it passes. The track being worked on is the bright one, filled */
 static void pic_ring(uint32_t now)
@@ -3102,7 +3197,7 @@ static void pic_ring(uint32_t now)
         if (sel != (j == NT) || (!sel && (g.mute[m] != 0) != (j < 0))) continue;
         for (k = 0; O[k] != m; k++) ; r -= 3.6f * (float)k;
         c = !g.mute[m] ? MC(m) : sel ? GR(112, 110, 120) : GR(36, 35, 42); line = g.mute[m] ? c : shade(c, sel ? 1.0f : 0.55f);
-        for (i = n = 0; i < 16; i++) if (stp(m, (uint32_t)ring_at(m, i))->on) { ring_xy((float)i / 16.0f, r, &X[n], &Y[n]); P[n++] = i; }
+        for (i = n = 0; i < 16; i++) if (shown(m, (uint32_t)ring_at(m, i))->on) { ring_xy((float)i / 16.0f, r, &X[n], &Y[n]); P[n++] = i; }
         if (sel && n > 2) {                  /* its inside */
             for (i = 0; i < 2 * RR + 8; i++) { lo[i] = 999; hi[i] = -999; }
             for (i = 0; i < n; i++) { int32_t a = i, d = (i + 1) % n, y0, y1, xx; if (Y[a] > Y[d]) { a = d; d = i; } y0 = Y[a]; y1 = Y[d]; for (y = y0; y <= y1; y++) { xx = y1 > y0 ? X[a] + (X[d] - X[a]) * (y - y0) / (y1 - y0) : X[a]; k = y - (RCY - RR - 2); if (k < 0 || k >= 2 * RR + 8) continue; if (xx < lo[k]) lo[k] = (int16_t)xx; if (xx > hi[k]) hi[k] = (int16_t)xx; if (y1 == y0) { if (X[d] < lo[k]) lo[k] = (int16_t)X[d]; if (X[d] > hi[k]) hi[k] = (int16_t)X[d]; } } }
@@ -3111,7 +3206,7 @@ static void pic_ring(uint32_t now)
         if (n > 1) for (i = 0; i < (n == 2 ? 1 : n); i++) thin(X[i], Y[i], X[(i + 1) % n], Y[(i + 1) % n], sel ? 2 : 1, line);
         if (sel) for (i = 0; i < 16; i++) { ring_xy((float)i / 16.0f, r, &x, &y); cv_rect(x - 1, y - 1, 2, 2, shade(C_UI, 0.6f)); }
         for (i = 0; i < n; i++) {            /* a corner: larger when loud, white as the hand passes */
-            const step_t *s = stp(m, (uint32_t)ring_at(m, P[i])); int32_t w = (sel ? 5 : 3) + (s->vel > 100); float age = here && !g.mute[m] ? hand - (float)P[i] : -1.0f;
+            const step_t *s = shown(m, (uint32_t)ring_at(m, P[i])); int32_t w = (sel ? 5 : 3) + (s->vel > 100); float age = here && !g.mute[m] ? hand - (float)P[i] : -1.0f;
             if (age < 0.0f && here && !g.mute[m]) age += 16.0f;
             if (age >= 0.0f && age < 1.8f) { k = w + 8 - (int32_t)(age * 4.4f); cv_rect(X[i] - k / 2, Y[i] - k / 2, k, k, shade(c, 0.6f)); cv_rect(X[i] - w / 2, Y[i] - w / 2, w + 1, w + 1, th_hi); }
             else if (sel || !g.mute[m]) cv_rect(X[i] - w / 2, Y[i] - w / 2, w, w, sel ? c : shade(c, 0.85f));
@@ -3124,7 +3219,7 @@ static void pic_ring(uint32_t now)
     big(RCX - big_w("BPM", 2) / 2, RCY + 7, "BPM", 2, bar && !(tick & 3u) ? th_hi : shade(C_UI, 0.7f));
     /* round it: the machine, its bars, the pattern and the step */
     { const char *nm = M_NAME[MACH(g.trk)]; int32_t w = big_w(nm, 4), len = g.len[g.pat][g.trk], np = (len + PG16 - 1) / PG16, on = now - ui.name_t < 700u;
-      if (on) cv_rect(4, 4, w + 14, 28, me); big(11, 8, nm, 4, on ? C_BLACK : me); big(11, np > 1 ? 47 : 37, family(MACH(g.trk)), 2, shade(C_UI, 0.8f));
+      if (on) cv_rect(4, 4, w + 14, 28, me); big(11, 8, nm, 4, on ? C_BLACK : me); big(11, np > 1 ? 47 : 37, eu[g.trk][EU_ON] ? "EUCLID" : family(MACH(g.trk)), 2, eu[g.trk][EU_ON] ? me : shade(C_UI, 0.8f));
       for (i = 0; i < np && np > 1; i++) cv_rect(11 + i * 11, 37, 9, 5, i == ui.sel / PG16 ? th_hi : shade(C_UI, 0.35f));
       if (beat_left) { txt(b, "NEW IN "); num(beat_left, b + 7); big(229 - big_w(b, 2), 11, b, 2, th_hi); }
       else if (now - ui.msg_t < 1400u && ui.msg[0]) big(229 - big_w(ui.msg, 2), 11, ui.msg, 2, warns(ui.msg) ? C_HOT : th_hi);
@@ -3179,13 +3274,14 @@ static void draw_all(uint32_t now)
         }
         return;
     }
-    if (th_now[0] && ((ui.page < NPP && ui.page != PG_FX) || ui.page == PG_FILT || ui.page == PG_ARP2 || ui.page == PG_LFO2 || IS_MORE(ui.page))) backdrop(c);
+    if (th_now[0] && ((ui.page < NPP && ui.page != PG_FX) || ui.page == PG_FILT || ui.page == PG_LFO2 || IS_MORE(ui.page)) && !TWO_ROWS(ui.page)) backdrop(c);
     if (ui.page <= PG_EDIT || IS_MORE(ui.page)) pic_machine(c);
     else if (ui.page == PG_ENV) pic_env(c);
     else if (IS_FX(ui.page)) pic_fx(c);
     else if (ui.page == PG_FILT) pic_env(c);
     else if (IS_LFO(ui.page)) pic_lfo(c);
-    else if (ui.page == PG_ARP || ui.page == PG_ARP2) pic_arp(c);
+    else if (IS_ARP(ui.page)) pic_arp(c);
+    else if (IS_EUC(ui.page)) pic_euc(c);
     else if (ui.page == PG_SCALE) pic_scale();
     else if (ui.page == PG_MIX) pic_mix();
     else pic_seq(now);
@@ -3195,7 +3291,7 @@ static void draw_all(uint32_t now)
         int32_t hotb = now - ui.bpm_t < 900u && ui.bpm_t, bw, x;      /* (its right edge is as far in as the name's left one) */
         w = big_w(nm, 4);
         if (on) cv_rect(4, 4, w + 14, 28, c);
-        big(11, 8, nm, 4, on ? C_BLACK : c); big(11 + w + 9, 18, family(MACH(g.trk)), 2, shade(C_UI, 0.8f));
+        big(11, 8, nm, 4, on ? C_BLACK : c); big(11 + w + 9, 18, IS_SEQ(ui.page) && eu[g.trk][EU_ON] ? "EUCLID" : family(MACH(g.trk)), 2, IS_SEQ(ui.page) && eu[g.trk][EU_ON] ? c : shade(C_UI, 0.8f));
         num(ext_clock && ext_step > 0.0f ? (int32_t)(SR * 15.0f / ext_step + 0.5f) : g.bpm, b);
         bw = big_w(b, 3);
         if (hotb) cv_rect(192 - bw, 2, 44 + bw, 23, MC(g.trk));
@@ -3216,7 +3312,7 @@ static void draw_all(uint32_t now)
             }
         } else {
             static const char *const T[NPP] = {0, "HOME 3", "ENVELOPE", "LFO", "FX", "ARP"};
-            const char *s = ui.page == PG_FX2 ? "FX 2" : ui.page == PG_LFO2 ? "LFO 2" : ui.page == PG_ARP ? A_NAME[g.p[g.trk][PG_ARP][0] % NAMODE] : ui.page == PG_ARP2 ? "ARP 2" : ui.page == PG_FILT ? "FILTER" : ui.page == PG_MORE ? "HOME 2" : ui.page == PG_MORE2 ? "HOME 4" : ui.page == PG_MIX ? "MIXER" : ui.page == PG_SCALE ? SC_NAME[g.scale] : T[ui.page] ? T[ui.page] : P_NAME[MACH(g.trk)][g.preset[g.trk]];
+            const char *s = ui.page == PG_FX2 ? "FX 2" : ui.page == PG_LFO2 ? "LFO 2" : IS_ARP(ui.page) ? now - ui.row_t < 1800u && ui.row_t ? "SEL OTHER ROW" : g.p[g.trk][PG_ARP][0] ? A_NAME[g.p[g.trk][PG_ARP][0] % NAMODE] : now / 700u & 1u ? "TURN MODE" : "ARP OFF" : IS_EUC(ui.page) ? now - ui.row_t < 1800u && ui.row_t ? "SEL OTHER ROW" : eu[g.trk][EU_ON] ? "EUCLID" : now / 700u & 1u ? "TURN EUCLID" : "EUCLID OFF" : ui.page == PG_FILT ? "FILTER" : ui.page == PG_MORE ? "HOME 2" : ui.page == PG_MORE2 ? "HOME 4" : ui.page == PG_MIX ? "MIXER" : ui.page == PG_SCALE ? SC_NAME[g.scale] : T[ui.page] ? T[ui.page] : P_NAME[MACH(g.trk)][g.preset[g.trk]];
             if (IS_LFO(ui.page)) {
                 const uint8_t *p = ui.page == PG_LFO ? g.p[g.trk][PG_LFO] : lf2[g.trk]; uint32_t q = ui.page == PG_LFO ? 4u : 6u;
                 if (!p[1] && (now / 700u & 1u)) s = "TURN DEPTH";       /* at nothing it moves nothing */
@@ -3304,6 +3400,11 @@ static void turn(uint32_t k, int32_t d)
         if (!k) g.p[m][PG_ARP][2] = (uint8_t)clamp(g.p[m][PG_ARP][2] + (up ? 1 : -1), 0, 3);
         else if (k == 1u) { arpx[m][AX_HOLD] = (uint8_t)up; if (!up && !arp.down && arp.m == m) arp_stop(); }
         else arpx[m][k] = (uint8_t)clamp(arpx[m][k] + d * 2, 0, 127);
+    } else if (IS_EUC(ui.page)) {
+        uint8_t *q = eu[m] + (ui.page == PG_EUC2) * 4u; int32_t l = (int32_t)eu_len(m), v = q[k] > 32u ? 0 : q[k], o = up ? 1 : -1;
+        if (k == 3u) q[3] = (uint8_t)(ui.page == PG_EUC ? up : clamp(v + o, 0, 3));
+        else if (ui.page == PG_EUC2) q[k] = (uint8_t)((v % l + o + l) % l);      /* (round and round) */
+        else if (k == 2u) q[2] = (uint8_t)clamp(v + o, 2, 32); else q[k] = (uint8_t)clamp((v > l ? l : v) + o, 0, l);
     } else if (ui.page == PG_FX2) fx2[m][k] = (uint8_t)clamp(fx2[m][k] + d * 2, 0, 127);
     else if (IS_LFO(ui.page) && (k == 3u || ui.page == PG_LFO2)) {      /* (a clap has no pitch, a clap and a hat no body: gone past) */
         uint8_t *p = ui.page == PG_LFO2 ? lf2[m] : g.p[m][PG_LFO]; int32_t v = p[k], q = up ? 1 : -1;
@@ -3425,6 +3526,7 @@ static void input(void)
             if (BK[PGT] == k && is) solo(g.trk);              /* the ninth: the track shown alone, or all again */
             for (i = 0; i < 16u; i++) if (WK[i] == k) { if (ui.ring) { s = ring_at(g.trk, (int32_t)i); if (is) ui.rp = (int32_t)i; } else s = (int32_t)i + ui.sel / PG16 * PG16; }
             if (s < 0 || s >= g.len[g.pat][g.trk]) continue;
+            if (is && eu[g.trk][EU_ON]) app_say("EUCLID ON", "");      /* (what is written gives the notes, not the time) */
             if (is) { ui.sel = (int8_t)s; ui.held = s; ui.held_used = !cur()->on; cur()->on = 1; }
             else { if (!ui.held_used && ui.held == s) stp(g.trk, (uint32_t)s)->on = 0; ui.held = -1; }
             base_take(g.trk);
@@ -3474,12 +3576,12 @@ static void input(void)
     if (up >> B_HOME & 1u) { uint32_t w = ui.home_on; ui.home_on = 0; if (w == 1u) go(ui.page == PG_SOUND ? PG_MORE : ui.page == PG_MORE ? PG_EDIT : ui.page == PG_EDIT ? PG_MORE2 : PG_SOUND); }         /* the machine being played: all its knobs, four at a time */
     if (dn && ui.hb) ui.hb = 0;              /* (another button: it was not to be held) */
     for (i = 1; i < 5u; i++) if (dn >> HB[i] & 1u && (i < 4u || !IS_SEQ(ui.page))) {      /* FX, ENV, LFO, SEL: from elsewhere at once; on their own windows, what they do next waits for the release */
-        int own = ui.page == NEW_PG[i] || (i == NEW_ENV && ui.page == PG_FILT) || (i == NEW_FX && ui.page == PG_FX2) || (i == NEW_LFO && ui.page == PG_LFO2);
+        int own = ui.page == NEW_PG[i] || (i == NEW_ENV && ui.page == PG_FILT) || (i == NEW_FX && ui.page == PG_FX2) || (i == NEW_LFO && ui.page == PG_LFO2) || (i == NEW_KEY && TWO_ROWS(ui.page));
         ui.hb = (uint8_t)i; ui.hold_t = now; ui.hold_on = own ? 1 : 2; if (own) dn &= ~(1u << HB[i]);
     }
     if (ui.hb && btn >> HB[ui.hb] & 1u && now - ui.hold_t > (ui.hold_on == 3u ? 900u : HOLD_MS)) {      /* held: that window's knobs anew, on this machine (SEL: the song's key); and again for as long as it stays down */
         uint32_t what = ui.page == PG_FILT ? NEW_FILT : ui.page == PG_FX2 ? NEW_FX2 : ui.page == PG_LFO2 ? NEW_LFO2 : ui.hb;
-        rnd = (rnd ^ now * 2654435761u) | 1u; if (what == NEW_KEY) all_off(); new_what(what, g.trk, ui.hold_on == 3u); ui.hold_on = 3; ui.hold_t = now; ui.vary_t = now; ui.hint_h = 0;
+        rnd = (rnd ^ now * 2654435761u) | 1u; if (what == NEW_KEY) { if (ui.page != PG_SCALE) go(PG_SCALE); all_off(); } new_what(what, g.trk, ui.hold_on == 3u); ui.hold_on = 3; ui.hold_t = now; ui.vary_t = now; ui.hint_h = 0;
         if (what == NEW_KEY) { char b[12]; uint32_t n; note_text(g.root + 12, b); n = txt_n(b) - 1u; b[n] = ' '; txt(b + n + 1u, SC_SHORT[g.scale]); app_say(b, ""); } else { ui.name_t = now; app_say(what == NEW_FILT ? "NEW FILTER" : what == NEW_LFO2 ? "NEW LFO 2" : ONE_N[what == NEW_FX2 ? NEW_FX : what], ""); }
     }
     if (ui.hb && up >> HB[ui.hb] & 1u) { if (ui.hold_on == 1u) dn |= 1u << HB[ui.hb]; ui.hb = 0; }
@@ -3490,7 +3592,8 @@ static void input(void)
     }
     if (dn >> B_EDIT & 1u && ui.page == PG_MIX && ui.mix_n == 1u) { all_off(); ui.mix_n = 2; ui.mix_pg = TP0 ? 0 : PGT; app_say(ui.mix_pg ? "TRACK 9-12" : "TRACK 1-8", ""); dn &= ~(1u << B_EDIT); }      /* EDIT again: the other page of tracks */
     { static const uint8_t PB[6][2] = {{B_EDIT, PG_MIX}, {B_ENV, PG_ENV}, {B_LFO, PG_LFO}, {B_FX, PG_FX}, {B_ARP, PG_ARP}, {B_GLO, PG_GLO}};
-      for (i = 0; i < 6u; i++) if (dn >> PB[i][0] & 1u) { go(PB[i][1] == PG_ENV ? (ui.page == PG_ENV ? PG_FILT : ui.page == PG_FILT ? PG_SOUND : PG_ENV) : PB[i][1] == PG_GLO ? (ui.page == PG_GLO ? PG_GLO2 : ui.page == PG_GLO2 ? PG_GLO3 : ui.page == PG_GLO3 ? PG_GLO4 : ui.page == PG_GLO4 ? PG_SOUND : PG_GLO) : PB[i][1] == PG_FX && IS_FX(ui.page) ? (ui.page == PG_FX ? PG_FX2 : PG_SOUND) : PB[i][1] == PG_LFO && IS_LFO(ui.page) ? (ui.page == PG_LFO ? PG_LFO2 : PG_SOUND) : ui.page == PB[i][1] ? (PB[i][1] == PG_ARP ? PG_ARP2 : PG_SOUND) : ui.page == PG_ARP2 && PB[i][1] == PG_ARP ? PG_SOUND : PB[i][1]); break; } }      /* (ARP has two pages, GLO three) */
+      for (i = 0; i < 6u; i++) if (dn >> PB[i][0] & 1u) { go(PB[i][1] == PG_ENV ? (ui.page == PG_ENV ? PG_FILT : ui.page == PG_FILT ? PG_SOUND : PG_ENV) : PB[i][1] == PG_GLO ? (ui.page == PG_GLO ? PG_GLO2 : ui.page == PG_GLO2 ? PG_GLO3 : ui.page == PG_GLO3 ? PG_GLO4 : ui.page == PG_GLO4 ? PG_SOUND : PG_GLO) : PB[i][1] == PG_FX && IS_FX(ui.page) ? (ui.page == PG_FX ? PG_FX2 : PG_SOUND) : PB[i][1] == PG_LFO && IS_LFO(ui.page) ? (ui.page == PG_LFO ? PG_LFO2 : PG_SOUND) : PB[i][1] == PG_ARP && IS_ARP(ui.page) ? PG_EUC : PB[i][1] == PG_ARP && IS_EUC(ui.page) ? PG_SOUND : ui.page == PB[i][1] ? PG_SOUND : PB[i][1]); break; } }      /* (ARP: the arpeggio, then the euclidean one) */
+    if (dn >> B_ARP & 1u) ui.row_t = now ? now : 1u;
     if (dn >> B_GLO & 1u) { ui.glo_t = now; ui.glo_long = 0; }
     if (btn >> B_GLO & 1u && !ui.glo_long && dn >> B_REC & 1u) {           /* GLO and REC: all of it blank */
         ui.glo_long = 1; ui.rec_long = 1; dn &= ~(1u << B_REC); recording = 0; ui.hint_h = 0; ui.back = PG_SOUND; go(PG_STEP); ui.seq_page = 0; ui.hint_t = 0;
@@ -3514,6 +3617,7 @@ static void input(void)
     }
     if (ui.ring) ring_follow(now, keys);
     was_seq = IS_SEQ(ui.page);
+    if (dn >> B_SEL & 1u && TWO_ROWS(ui.page)) { ui.page = ui.page == PG_ARP ? PG_ARP2 : ui.page == PG_ARP2 ? PG_ARP : ui.page == PG_EUC ? PG_EUC2 : PG_EUC; memset(ui.hot_t, 0, sizeof ui.hot_t); memset(ui.hot, 0, sizeof ui.hot); ui.row_t = 0; dn &= ~(1u << B_SEL); }      /* (and what is held goes on) */
     if (dn >> B_SEL & 1u && !was_seq) go(ui.page == PG_SCALE ? PG_SOUND : PG_SCALE);
     if (dn >> B_SEL & 1u) { ui.sel_t = now; ui.sel_long = was_seq ? 0 : 1; }
     if (btn >> B_SEL & 1u && !ui.sel_long && IS_SEQ(ui.page) && now - ui.sel_t > 500u) {       /* on SEQ, held: back to the sequence as written */
@@ -3555,7 +3659,7 @@ static void input(void)
         for (m = 0; m < TPN; m++) if (!g.mute[TP0 + m]) lit |= 1u << BK[m];
     } else if (ui.page == PG_MIX) { for (m = 0; m < TPN; m++) if (!g.mute[TP0 + m]) lit |= 1u << WK[m]; }
     else lit = keys;
-    { static const uint8_t PB[NPG] = {B_HOME, B_HOME, B_ENV, B_LFO, B_FX, B_ARP, B_SEQ, B_SEQ, B_SEQ, B_GLO, B_SEL, B_EDIT, B_ARP, B_HOME, B_HOME, B_GLO, B_GLO, B_ENV, B_SAVE, B_GLO, B_FX, B_LFO}; plat_glow(1); plat_play_red(recording); plat_leds(1u << PB[ui.page] | (g.p[g.trk][PG_ARP][0] ? 1u << B_ARP : 0u) | (playing ? 1u << B_PLAY : 0u) | (recording ? 1u << B_REC : 0u), lit); }
+    { static const uint8_t PB[NPG] = {B_HOME, B_HOME, B_ENV, B_LFO, B_FX, B_ARP, B_SEQ, B_SEQ, B_SEQ, B_GLO, B_SEL, B_EDIT, B_ARP, B_HOME, B_HOME, B_GLO, B_GLO, B_ENV, B_SAVE, B_GLO, B_FX, B_LFO, B_ARP, B_ARP}; plat_glow(1); plat_play_red(recording); plat_leds(1u << PB[ui.page] | (g.p[g.trk][PG_ARP][0] || eu[g.trk][EU_ON] ? 1u << B_ARP : 0u) | (playing ? 1u << B_PLAY : 0u) | (recording ? 1u << B_REC : 0u), lit); }
 }
 void app_input_only(void) { input(); }
 void app_splash(void) { lcd_fill(0, 0, 240, 240, C_BLACK); }
@@ -3592,7 +3696,7 @@ void app_frame(void)
     for (k = 0; k < NT; k++) ui.lane[k] += ((k == g.trk ? 1.0f : 0.0f) - ui.lane[k]) * 0.4f;
     if (rows > 80u) rows = 80u;
     theme(ui.intro);
-    gl_many = ui.intro; glow = ui.intro || cfg_glow && (ui.page < NPP || ui.page == PG_FILT || ui.page == PG_ARP2 || ui.page >= PG_FX2 || IS_MORE(ui.page)) && !lod && !(ui.btn >> B_GLO & 1u && !ui.glo_long) && !(ui.btn >> B_EDIT & 1u);          /* (the light goes first when the processor is short) */
+    gl_many = ui.intro; glow = ui.intro || cfg_glow && !TWO_ROWS(ui.page) && (ui.page < NPP || ui.page == PG_FILT || ui.page == PG_ARP2 || ui.page >= PG_FX2 || IS_MORE(ui.page)) && !lod && !(ui.btn >> B_GLO & 1u && !ui.glo_long) && !(ui.btn >> B_EDIT & 1u);          /* (the light goes first when the processor is short) */
     ui.odd ^= 1u; gl_x0 = GW; gl_x1 = 0; gl_y0 = 168u;
     for (k = 0; k < 4u; k++) if (ui.hot[k] > 0.0f) { if (gl_x0 == GW) gl_x0 = (uint8_t)((4u + k * 58u) / 4u); gl_x1 = (uint8_t)((61u + k * 58u) / 4u + 1u); }
     if (ui.intro) intro_light(now - ui.intro_t);
