@@ -64,6 +64,10 @@ enum { FL_LP, FL_LP4, FL_BP, FL_HP, NFL };
 static const char *const FL_NAME[NFL] = {"LP", "LP4", "BP", "HP"};
 static uint8_t flt[NT][4], fltm[NMACH][4];
 static void flt_init(uint8_t *q) { q[0] = 127; q[1] = 0; q[2] = FL_LP; q[3] = 64; }
+/* where each machine lives, so that they leave each other room: the deep basses keep below, the synths let go of what is under
+ * them, the metal stays on top. It comes with every preset; what was saved keeps the filter it was saved with */
+static const uint8_t FZONE[NMACH][4] = {{91, 10, FL_LP, 72}, {31, 12, FL_HP, 64}, {15, 12, FL_HP, 64}, {14, 12, FL_HP, 64}, {23, 12, FL_HP, 64}, {81, 10, FL_LP, 72}, {30, 12, FL_HP, 64}, {41, 12, FL_HP, 64}, {22, 12, FL_HP, 64}, {37, 12, FL_HP, 64}, {38, 12, FL_HP, 64}, {37, 12, FL_HP, 64}, {127, 0, FL_LP, 64}, {29, 12, FL_HP, 64}, {56, 12, FL_HP, 64}, {66, 12, FL_HP, 64}, {8, 12, FL_HP, 64}, {46, 12, FL_HP, 64}, {61, 12, FL_HP, 64}, {59, 12, FL_HP, 64}, {73, 8, FL_LP, 74}, {95, 10, FL_LP, 70}};
+static void flt_zone(uint8_t *q, uint32_t m) { memcpy(q, FZONE[m], 4u); }
 static void flt_from(uint8_t *q, const uint8_t *h) { if (h[0] < 128u && h[1] < 128u && h[2] < NFL && h[3] < 128u) memcpy(q, h, 4u); else flt_init(q); }
 static void more2_init(uint8_t *q) { q[0] = q[2] = q[3] = 0; q[1] = 64; }
 static void more2_from(uint8_t *q, const uint8_t *h) { if ((h[0] | h[1] | h[2] | h[3]) < 128u) memcpy(q, h, 4u); else more2_init(q); }
@@ -1365,11 +1369,13 @@ static void vary(uint32_t m)
     }
 }
 
+static uint8_t undo_snd;                     /* what GLO and SEL puts back is a sound: of all (NT + 1), of one (its track + 1); 0: the steps */
 static void preset_load(uint32_t t, uint32_t n)
 {
     uint32_t m = MACH(t);
+    undo_snd = 0;
     g.preset[t] = (uint8_t)n; memcpy(g.p[t][PG_SOUND], PRESET[m][n][0], 4u); memcpy(g.p[t][PG_ENV], PRESET[m][n][1], 4u); memcpy(g.p[t][PG_FX], PRESET[m][n][2], 4u);
-    memcpy(g.p[t][PG_EDIT], PRESET[m][n][3], 4u); memcpy(g.p[t][PG_LFO], PRESET[m][n][4], 4u); more_init(more[t]); more2_init(more2[t]); flt_init(flt[t]);
+    memcpy(g.p[t][PG_EDIT], PRESET[m][n][3], 4u); memcpy(g.p[t][PG_LFO], PRESET[m][n][4], 4u); more_init(more[t]); more2_init(more2[t]); flt_zone(flt[t], m);
 }
 static void flat(uint32_t t)
 {
@@ -1382,7 +1388,7 @@ static void mach_set(uint32_t t, uint32_t m)
     uint32_t o = MACH(t), i, k, pt;
     int32_t d = (CFG[o].bass - CFG[m].bass) * 24;
     if (o == m) return;
-    unsaved = 1;
+    unsaved = 1; undo_snd = 0;
     memcpy(mem_of(o), g.p[t], sizeof g.mem[0]); *have_of(o) = (uint8_t)(g.preset[t] + 1u); memcpy(morem[o], more[t], 4u); memcpy(morem2[o], more2[t], 4u); memcpy(fltm[o], flt[t], 4u);
     seq_release(t);
     g.mach[t] = (uint8_t)m;
@@ -1418,7 +1424,7 @@ static void song_defaults(void)
     uint32_t t, m, s;
     memset(&g, 0, sizeof g); memset(have2, 0, sizeof have2); memset(pan, 64, sizeof pan); for (t = 0; t < NT; t++) arpx_init(t);
     t = gx[GX_CLICK]; gx_init(); gx[GX_CLICK] = (uint8_t)t;
-    for (t = 0; t < NMACH; t++) { more_init(morem[t]); more2_init(morem2[t]); flt_init(fltm[t]); }
+    for (t = 0; t < NMACH; t++) { more_init(morem[t]); more2_init(morem2[t]); flt_zone(fltm[t], t); }
     g.magic = MAGIC; g.bpm = 140; g.root = 9; txt(g.name, "VITXLIE");
     for (m = 0; m < NT; m++) {
         g.mach[m] = MM[m]; preset_load(m, 0); flat(m); g.level[m] = LV[m]; g.vary[m] = 64;
@@ -1544,7 +1550,7 @@ static void song_blank(void)                /* every step of every machine, in t
     for (t = 0; t < NT; t++) seq_release(t);
     for (pt = 0; pt < NPAT; pt++) for (t = 0; t < NT; t++) { g.len[pt][t] = PG16; for (s = 0; s < NS; s++) { step_t x = {{(int8_t)(drum(t) ? 36 : bass(t) ? 33 : 57), -1, -1, -1}, 0, 100, 1, 0, 127, 1, 0, 0}; sq[pt][t][s] = x; } }
     for (t = 0; t < NT; t++) { g.mute[t] = 0; tk[t].roll_n = 0; }
-    g.pat = 0; txt(g.name, "NEW"); slot = -1; base_all(); undo_m = -1; unsaved = 0; hush = 0;
+    g.pat = 0; txt(g.name, "NEW"); slot = -1; base_all(); undo_m = -1; unsaved = 0; undo_snd = 0; hush = 0;
 }
 static uint32_t boots;                       /* how many times it has been turned on: each start its own song */
 static int8_t last = -1;                     /* the project that START: LAST opens */
@@ -1565,7 +1571,7 @@ static int proj_load(uint32_t i)
 {
     const head_t *h = proj(i); const uint8_t *b = (const uint8_t *)plat_data(SLOT0 + i * SLOTB); uint32_t t, s, pt, old;
     if (!h) return -1;
-    old = *(const uint32_t *)(const void *)b == MAGIC8; b += 0x800;
+    undo_snd = 0; old = *(const uint32_t *)(const void *)b == MAGIC8; b += 0x800;
     hush = 1; beat_left = 0; app_panic();
     g = h->g;
     for (t = 0; t < NT; t++) { pan[t] = h->pan[t] > 127u ? 64u : h->pan[t]; if (g.preset[t] >= NPRE) g.preset[t] = 0; if (h->arpx[t][0] < NLEN) memcpy(arpx[t], h->arpx[t], 4u); else arpx_init(t); more_from(more[t], h->more[t]); more2_from(more2[t], h->more2[t]); }
@@ -1752,7 +1758,7 @@ static int longer(uint32_t t, int up, uint32_t top, uint32_t low)      /* one ma
     seq_release(t);
     if (up) grow(g.pat, t); else g.len[g.pat][t] = (uint8_t)(l / 2u);
     if (undo_m == (int32_t)t) undo_m = -1;
-    grooved = 0; unsaved = 1; return 1;
+    grooved = 0; unsaved = 1; undo_snd = 0; return 1;
 }
 static int song_longer(int up)               /* all of them: the synths as far as it goes, the drums short, for they are the beat */
 {
@@ -1822,6 +1828,47 @@ static void song_groove(void)
     }
     grooved = 1; unsaved = 1;
 }
+/* HOME held, or GLO and HOME: every knob of HOME somewhere else, on this machine or on all. In tune, and with what each one is for
+ * left alone: the envelopes, the filter, the effects, TUNE and LOWCUT stay. GLO and SEL puts back what was there */
+static struct { uint8_t p[NT][2][4], more[NT][4], more2[NT][4]; } was_snd;
+static void swap4(uint8_t *a, uint8_t *b) { uint32_t i; for (i = 0; i < 4u; i++) { uint8_t w = a[i]; a[i] = b[i]; b[i] = w; } }
+static void snd_swap(void)
+{
+    uint32_t t; unsaved = 1;
+    for (t = 0; t < NT; t++) if (undo_snd == NT + 1u || undo_snd == t + 1u) { swap4(g.p[t][0], was_snd.p[t][0]); swap4(g.p[t][1], was_snd.p[t][1]); swap4(more[t], was_snd.more[t]); swap4(more2[t], was_snd.more2[t]); }
+}
+/* how loud a sound comes out, before it is heard (the logarithm of it, up to a constant that is each machine's own): fitted on
+ * nine hundred sounds of each, so that a new one can be as loud as the preset it leaves */
+static const int8_t LOUD[NMACH][24] = {{-4, 4, 0, 13, -13, -5, 0, 25, -21, -18, 21, 9, 0, -2, 16, 9, -1, -17, 2, 6, 2, -2, 4, 15}, {-8, 7, -6, 20, -8, 1, 1, 42, -32, 7, -2, 0, 7, 2, 18, 19, 0, -7, 4, 8, -5, -8, 0, -6}, {-8, 6, -13, 11, 0, 3, -1, 51, -30, 1, 7, 1, 3, 5, 26, 27, 1, 13, -1, 3, -2, -10, -2, -16}, {2, -1, 20, -15, 0, 0, 1, 36, -24, -17, 3, -3, 0, 1, 10, 19, 0, -10, -3, 1, 0, -2, 4, 10}, {55, -36, -20, 9, -1, 2, 3, 48, -32, 3, 6, 1, -1, -1, 30, 10, 0, 30, -3, 0, -1, -23, 2, -14}, {51, -25, 44, -30, 1, 12, -5, 20, -17, -19, 11, -1, -1, -1, 15, 5, -2, -62, 5, 6, -4, 2, -6, 45}, {17, -8, -2, -5, 6, 12, -3, 62, -34, -11, 6, -1, 1, -2, 30, 22, -1, 7, -4, -4, -3, -13, -9, -3}, {2, -4, 3, 5, -6, -2, 0, 60, -36, 9, 2, 0, 4, 1, 34, 25, 1, -8, 0, 2, -2, -18, 1, 4}, {19, -14, -9, 12, -3, -3, 2, 42, -34, -6, 5, 2, -2, -3, 20, 7, -1, 19, 4, -2, -2, -17, -1, -19}, {34, -19, 15, -107, 85, 0, -2, 73, -37, 4, 5, 4, 1, -1, 39, 16, -1, 25, -20, 6, 4, -32, 5, -18}, {56, -40, -15, -25, 18, -18, -2, 53, -27, 2, 4, -1, 0, 1, 37, 21, -1, 40, -6, 9, -8, -21, 27, -15}, {55, -44, -17, 5, -4, -7, -4, 48, -32, -1, 3, 3, 0, 0, 23, 16, -1, 17, -5, 5, -2, -21, 15, 1}, {4, -5, 4, -10, 6, 1, -1, 4, -5, -2, -2, 1, 1, 1, 8, 19, 0, -1, 0, -1, 0, 5, 0, 0}, {-1, 2, -2, 1, 1, 0, 0, 9, 2, -3, 13, 5, 3, 2, 16, 24, 0, -7, -1, 5, 0, -1, -1, 6}, {12, -3, 0, -8, 8, 4, -1, 17, 3, 0, -3, 0, 2, -1, 23, 23, -1, 3, -6, 1, 1, 1, 0, -3}, {-3, -18, 3, 22, -15, 16, -8, 14, 6, -11, 3, 0, 7, 3, 31, 27, -6, -4, 10, -8, 2, 3, 1, 8}, {3, -3, -3, 3, 3, 2, -1, 7, -7, 3, -9, 4, 1, 0, 3, 16, 0, 9, 3, -3, -1, 2, -1, -9}, {11, -4, 3, 10, -11, 1, 2, 9, -1, -3, -3, -1, 1, 6, 7, 27, -1, -10, -1, -1, -1, 3, -5, 9}, {1, -21, 14, 2, -3, 6, -3, 13, 6, -8, -3, -1, 6, -1, 28, 16, -5, -2, 11, -10, 0, 3, 1, 5}, {-3, -1, 14, -5, 1, 2, 0, 10, -4, -4, -2, 0, 2, -1, 3, 4, -5, -6, 3, -9, -2, -1, 0, 5}, {-1, 2, 5, 3, -3, 2, -1, 30, -27, -20, 8, 1, 0, -2, 9, 5, 0, -1, 1, -4, 0, -2, 0, -1}, {18, -17, -11, 9, 5, -2, 3, 15, -15, 1, -4, 8, -1, -1, 17, 2, 1, 24, 12, -1, 0, -7, -1, -24}};
+static float loud(uint32_t m, const uint8_t *p, const uint8_t *e, float P, float V, float E, float C)
+{
+    const float k = 1.0f / 127.0f; const float T = p[0] * k, S = p[1] * k, M = p[2] * k, Q = p[3] * k, R = e[0] * k; uint32_t i; float y = 0.0f;
+    const float x[24] = {T, T * T, S, S * S, S * S * S, M, M * M, Q, Q * Q, R, R * R, e[1] * k, e[3] * k, P * k, V * k, E * k, C * k, T * S, T * Q, S * Q, S * M, T * R, T * M, S * S * T};
+    for (i = 0; i < 24u; i++) y += x[i] * (float)LOUD[m][i];
+    return y * 0.0625f;
+}
+static void snd_random(uint32_t only, int keep)      /* NT: all of them; else that track alone. keep: it goes on from the last one, and what is put back is what came before them all */
+{
+    uint32_t t, i;
+    for (t = 0; t < NT; t++) {
+        uint8_t *p = g.p[t][0], *e = g.p[t][1]; uint32_t d = drum(t), m = MACH(t);
+        if (only < NT && t != only) continue;
+        if (!keep) { memcpy(was_snd.p[t][0], p, 4u); memcpy(was_snd.p[t][1], e, 4u); memcpy(was_snd.more[t], more[t], 4u); memcpy(was_snd.more2[t], more2[t], 4u); }
+        {
+            const uint8_t (*q)[4] = PRESET[m][g.preset[t] % NPRE]; const float at = loud(m, q[0], q[3], 0.0f, 0.0f, 64.0f, 0.0f); float best = 99.0f, y; uint8_t k[4][4]; uint32_t n;
+            for (n = 0; n < 32u && best > 0.2f; n++) {       /* thrown until one is about as loud */
+                p[0] = (uint8_t)((m == M_KICK ? 24u : 34u) + ri(m == M_KICK ? 70u : 94u)); p[1] = (uint8_t)ri(128); p[2] = (uint8_t)ri(128); i = ri(128); p[3] = (uint8_t)(i * i * 104u / 16129u);
+                e[0] = (uint8_t)(maybe(0.4f) ? ri(d ? 50u : 84u) : 0u); e[1] = (uint8_t)(maybe(d ? 0.3f : 0.4f) ? ri(64) : 0u); e[3] = (uint8_t)(maybe(0.25f) ? ri(44) : 0u);
+                more[t][MO_PUNCH] = (uint8_t)(maybe(0.35f) ? ri(80) : 0u); more[t][MO_DRIFT] = (uint8_t)(!d && maybe(0.3f) ? ri(60) : 0u);
+                more2[t][M2_DRIVE] = (uint8_t)(maybe(0.25f) ? ri(56) : 0u); more2[t][M2_DECAY] = (uint8_t)(46u + ri(37)); more2[t][M2_CRUSH] = (uint8_t)(maybe(0.2f) ? ri(64) : 0u); more2[t][M2_WIDTH] = (uint8_t)(!d && !bass(t) && maybe(0.4f) ? ri(100) : 0u);
+                y = fm_fabsf(loud(m, p, e, more[t][MO_PUNCH], more2[t][M2_DRIVE], more2[t][M2_DECAY], more2[t][M2_CRUSH]) - at);
+                if (y < best) { best = y; memcpy(k[0], p, 4u); memcpy(k[1], e, 4u); memcpy(k[2], more[t], 4u); memcpy(k[3], more2[t], 4u); }
+            }
+            memcpy(p, k[0], 4u); memcpy(e, k[1], 4u); memcpy(more[t], k[2], 4u); memcpy(more2[t], k[3], 4u);
+        }
+    }
+    undo_snd = (uint8_t)(1u + only); unsaved = 1;
+}
 static void song_undo(void)                  /* GLO and SEL: as it was before the last of those; again, back to it */
 {
     uint32_t t, i; uint8_t w;
@@ -1878,7 +1925,7 @@ static void song_random(void)
     for (k = 0; k < 3u; k++) song_spread(k);
     song_cast(kind);
     for (t = 0; t < NT; t++) { track_t *q = &tk[t]; for (s = 0; s < 4u; s++) q->snote[s] = -1; q->pos = -1; q->roll_n = 0; q->dt = -1.0f; q->tone = q->move = -1.0f; }
-    slot = -1; base_all(); undo_m = -1; unsaved = 0;
+    slot = -1; base_all(); undo_m = -1; unsaved = 0; undo_snd = 0;
     if (was && !ext_clock) start_req = 1; else playing = (uint8_t)was;
     hush = 0;
 }
@@ -1908,7 +1955,7 @@ void app_init(void)
 static struct {
     uint32_t keys, btn, last, seq_t, hot_t[4], bpm_t, ask_t, name_t, msg_t, vary_t, intro_t, sel_t, rec_t, hint_t, glo_t, glo_ask, blank_ask, hint_h, busy_t;
     uint8_t page, seq_page, pslot, cursor, ask, ring;      /* ring: SEQ is seen round. rp: the place on it the knobs are on; rb: the step of the song at the top */
-    int32_t rp, rb; uint32_t ring_t, oct_t, edit_t, picked; uint8_t was_ring, edit_used, oct_b, rset, mix_n, mix_pg, mix_at[2];      /* rset: the ring's own knobs. mix: how many of its pages were seen, the one shown (its first track), and where one was on each */
+    int32_t rp, rb; uint32_t home_t, ring_t, oct_t, edit_t, picked; uint8_t home_on, was_ring, edit_used, oct_b, rset, mix_n, mix_pg, mix_at[2];      /* rset: the ring's own knobs. mix: how many of its pages were seen, the one shown (its first track), and where one was on each */
     uint8_t boot_kept, glo_long, rec_long, held_used, seq_long, sel_long, back, intro, rec_n;
     int8_t sel, oct, rec_step;
     int32_t held, rec_key;                   /* the step held on SEQ, -1 none; the key being recorded live */
@@ -2705,9 +2752,9 @@ static void pic_trk(void)                    /* EDIT is down: the twelve, as the
 }
 static void pic_glo(uint32_t now)            /* GLO is down: what each button does with it, and how long until another song */
 {
-    static const char *const B[5] = {"SEQ", "ARP", "OCT", "SEL", "REC"}, *const W[5] = {"NEW BEAT", "GROOVE", "LENGTH - +", "UNDO", "CLEAR ALL"};
+    static const char *const B[6] = {"HOME", "SEQ", "ARP", "OCT", "SEL", "REC"}, *const W[6] = {"NEW SOUNDS", "NEW BEAT", "GROOVE", "LENGTH - +", "UNDO", "CLEAR ALL"};
     int32_t i, w = (int32_t)((now - ui.glo_t) * 218u / GLO_MS);
-    for (i = 0; i < 5; i++) { cv_rect(11, 11 + i * 34, 58, 27, i == 4 ? shade(C_HOT, 0.8f) : C_UI); big(18, 17 + i * 34, B[i], 3, C_BLACK); big(84, 17 + i * 34, W[i], 3, C_WHITE); }
+    for (i = 0; i < 6; i++) { cv_rect(11, 9 + i * 29, 58, 24, i == 5 ? shade(C_HOT, 0.8f) : C_UI); big(40 - big_w(B[i], 3) / 2, 14 + i * 29, B[i], 3, C_BLACK); big(84, 14 + i * 29, W[i], 3, C_WHITE); }
     cv_rect(11, 184, 218, 1, shade(C_UI, 0.4f));
     big(11, 196, "HOLD", 2, C_UI); big(229 - big_w("NEW SONG", 2), 196, "NEW SONG", 2, C_WHITE);
     cv_rect(11, 216, 218, 10, shade(C_UI, 0.22f)); cv_rect(11, 216, w > 218 ? 218 : w, 10, C_WHITE);
@@ -3056,13 +3103,15 @@ static void input(void)
     if (beat_done) { beat_done = 0; ui.sel = 0; ui.vary_t = now; app_say("NEW BEAT", ""); if (ui.ring) ring_to(); }
     if (dn >> B_GLO & 1u) ui.was_ring = ui.ring;
     if (btn >> B_GLO & 1u && !(dn >> B_GLO & 1u) && ui.glo_long < 2u && dn & (1u << B_SEQ | 1u << B_ARP | 1u << B_SEL)) {     /* with GLO down: SEQ another beat, ARP a groove, SEL takes it back; all the machines, the pattern being heard */
-        uint32_t what = dn >> B_SEQ & 1u ? 0u : dn >> B_ARP & 1u ? 1u : 2u;
+        uint32_t what = dn >> B_SEQ & 1u ? 0u : dn >> B_ARP & 1u ? 1u : 2u, snd = 0;
         dn &= ~(1u << B_SEQ | 1u << B_ARP | 1u << B_SEL); ui.glo_long = 1; ui.seq_long = 2; ui.sel_long = 1; ui.hint_h = 0; recording = 0;
         rnd = (rnd ^ now * 2654435761u) | 1u;
         if (what == 0 && playing) { uint32_t w = beat_left ? 16u - (tick & 15u) : beat_wait(); beat_left = (uint8_t)(beat_left && beat_left < w ? beat_left : w); }      /* asked for twice: at the next bar */
         else if (what == 2u && beat_left) { beat_left = 0; what = 3; }
-        else if (what == 0) song_beat(); else if (what == 1u) song_groove(); else song_undo();
-        ui.back = PG_SOUND; ui.seq_page = 0; if (!IS_SEQ(ui.page)) go(PG_STEP); ui.ring = ui.was_ring; ui.hint_t = 0; if (!beat_left) { ui.sel = 0; ui.vary_t = now; app_say(what == 0 ? "NEW BEAT" : what == 1u ? "GROOVE" : what == 2u ? "UNDO" : "SAME BEAT", ""); } else ui.msg_t = 0;
+        else if (what == 0) song_beat(); else if (what == 1u) song_groove();
+        else if (undo_snd) { snd_swap(); snd = 1; } else song_undo();
+        if (what < 2u) undo_snd = 0;
+        ui.back = PG_SOUND; ui.seq_page = 0; if (snd) { go(PG_SOUND); ui.name_t = now; } else { if (!IS_SEQ(ui.page)) go(PG_STEP); ui.ring = ui.was_ring; } ui.hint_t = 0; if (!beat_left) { ui.sel = 0; ui.vary_t = now; app_say(what == 0 ? "NEW BEAT" : what == 1u ? "GROOVE" : what == 2u ? "UNDO" : "SAME BEAT", ""); } else ui.msg_t = 0;
     }
     if (btn >> B_GLO & 1u && !(dn >> B_GLO & 1u) && ui.glo_long < 2u && dn & (1u << B_OCTDN | 1u << B_OCTUP)) {      /* and OCT: every machine longer, or shorter */
         int u = dn >> B_OCTUP & 1u;
@@ -3070,7 +3119,16 @@ static void input(void)
         u = song_longer(u) ? u : u + 2;
         ui.back = PG_SOUND; ui.seq_page = 0; if (!IS_SEQ(ui.page)) go(PG_STEP); ui.ring = ui.was_ring; ui.hint_t = 0; ui.vary_t = now; len_say(u < 2, u & 1, 0);
     }
-    if (dn >> B_HOME & 1u) go(ui.page == PG_SOUND ? PG_MORE : ui.page == PG_MORE ? PG_EDIT : ui.page == PG_EDIT ? PG_MORE2 : PG_SOUND);         /* the machine being played: all its knobs, four at a time */
+    if (btn >> B_GLO & 1u && !(dn >> B_GLO & 1u) && ui.glo_long < 2u && dn >> B_HOME & 1u) {      /* and HOME: other sounds, for all */
+        dn &= ~(1u << B_HOME); ui.glo_long = 1; ui.hint_h = 0; recording = 0; rnd = (rnd ^ now * 2654435761u) | 1u;
+        snd_random(NT, 0); ui.home_on = 0; go(PG_SOUND); ui.vary_t = now; ui.name_t = now; app_say("NEW SOUNDS", "");
+    }
+    if (dn >> B_HOME & 1u) { ui.home_t = now; ui.home_on = 1; if (ui.page > PG_EDIT && !IS_MORE(ui.page)) { go(PG_SOUND); ui.home_on = 2; } }      /* from elsewhere it comes at once; on its own windows the next one waits for the release */
+    if (btn >> B_HOME & 1u && ui.home_on && now - ui.home_t > (ui.home_on == 3u ? 900u : 480u)) {      /* held: another sound, on this machine alone; and another for as long as it stays down */
+        rnd = (rnd ^ now * 2654435761u) | 1u; snd_random(g.trk, ui.home_on == 3u && undo_snd == g.trk + 1u);
+        ui.home_on = 3; ui.home_t = now; ui.vary_t = now; ui.name_t = now; ui.hint_h = 0; app_say("NEW SOUND", "");
+    }
+    if (up >> B_HOME & 1u) { uint32_t w = ui.home_on; ui.home_on = 0; if (w == 1u) go(ui.page == PG_SOUND ? PG_MORE : ui.page == PG_MORE ? PG_EDIT : ui.page == PG_EDIT ? PG_MORE2 : PG_SOUND); }         /* the machine being played: all its knobs, four at a time */
     if (dn >> B_SAVE & 1u) {                 /* the projects, on the one being played or the first free */
         uint32_t q = 0;
         if (slot < 0) while (q < NPROJ - 1u && proj(q)) q++;
