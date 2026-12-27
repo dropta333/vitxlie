@@ -3123,14 +3123,14 @@ SMALL static void strip(uint16_t c)                      /* the four knobs, alon
     uint32_t k;
     char b[12];
     if (TWO_ROWS(ui.page) || IS_SEQ(ui.page)) {                 /* both rows are there; the one the knobs are on, lit. The one being turned fills with its machine's colour */
-        uint32_t was = ui.page, r, sq3 = IS_SEQ(was), a = was == PG_ARP2 || was == PG_EUC2 || (sq3 && was != PG_STEP), p0 = sq3 ? was == PG_TRACK ? PG_LOCK : PG_STEP : IS_ARP(was) ? PG_ARP : PG_EUC, p1 = sq3 ? p0 + 1u : IS_ARP(was) ? PG_ARP2 : PG_EUC2;      /* (a sequence has three: two of them in sight) */
-        for (r = 0; r < 2u; r++) {
-            int32_t y = 166 + (int32_t)r * 38; ui.page = (uint8_t)(r ? p1 : p0);
-            if (r == a) cv_rect(0, y + 2, 2, 30, c);
+        uint32_t was = ui.page, r, sq3 = IS_SEQ(was), a = was == PG_ARP2 || was == PG_EUC2 || (sq3 && was != PG_STEP), p0 = sq3 ? was == PG_TRACK ? PG_LOCK : PG_STEP : IS_ARP(was) ? PG_ARP : PG_EUC, p1 = sq3 ? p0 + 1u : IS_ARP(was) ? PG_ARP2 : PG_EUC2, one = sq3 && ui.ring;      /* (a sequence has three: two of them in sight) */
+        for (r = 0; r < (one ? 1u : 2u); r++) {
+            int32_t y = r || one ? 204 : 166; ui.page = (uint8_t)(one ? was : r ? p1 : p0);
+            if (r == a && !one) cv_rect(0, y + 2, 2, 30, c);
             for (k = 0; k < 4u; k++) {
-                int32_t x = 5 + (int32_t)k * 58, on = r == a, hot = on && ui.hot[k] > 0.05f, sw = sq3 ? ui.page == PG_LOCK && !k : (p0 == PG_ARP ? r : !r) && k == (p0 == PG_ARP ? 1u : 3u); value_text(k, b);
+                int32_t x = 5 + (int32_t)k * 58, on = one || r == a, hot = on && ui.hot[k] > 0.05f, sw = one ? ui.rset && k == 1u : sq3 ? ui.page == PG_LOCK && !k : (p0 == PG_ARP ? r : !r) && k == (p0 == PG_ARP ? 1u : 3u); value_text(k, b);
                 if (hot) cv_rect(x, y - 1, 56, 36, MC(g.trk));
-                big(x + 3, y + 3, K_NAME[ui.page][k], 2, hot ? C_INK : on ? c : shade(c, 0.45f));
+                big(x + 3, y + 3, knob_name(k), 2, hot ? C_INK : on ? c : shade(c, 0.45f));
                 if (sw) {                    /* ON or OFF: a switch */
                     int32_t v = b[1] == 'N'; uint16_t f = hot ? C_INK : v ? shade(c, on ? 1.0f : 0.5f) : shade(C_UI, on ? 0.5f : 0.3f);
                     cv_rect(x + 5, y + 17, 26, 14, f); cv_rect(x + 3, y + 19, 30, 10, f); if (!v) { cv_rect(x + 6, y + 19, 24, 10, hot ? MC(g.trk) : C_BLACK); }
@@ -3372,11 +3372,11 @@ SMALL static void pic_ring(uint32_t now)
       if (beat_left) { txt(b, "NEW IN "); num(beat_left, b + 7); big(229 - big_w(b, 2), 11, b, 2, th_hi); }
       else if (now - ui.msg_t < 1400u && ui.msg[0]) big(229 - big_w(ui.msg, 2), 11, ui.msg, 2, warns(ui.msg) ? C_HOT : th_hi);
       else { num(ui.sel + 1, b); q = txt_n(b); txt(t, b); t[q] = '/'; num(len, t + q + 1u); big(229 - big_w(t, 2), 11, t, 2, th_hi); x = 229 - big_w(t, 2) - 20; b[0] = (char)('A' + g.pat); b[1] = 0; cv_rect(x - 2, 9, 12, 14, C_UI); big(x + 1, 11, b, 2, C_BLACK); }
-      for (k = 0; k < 4; k++) cv_rect(11 + k * 7, 229, 5, 5, k == (ui.rset ? 0 : ui.page - PG_STEP + 1) ? th_hi : shade(C_UI, 0.45f));
+      for (k = 0; k < 2; k++) cv_rect(11 + k * 7, 229, 5, 5, k == ui.rset ? th_hi : shade(C_UI, 0.45f));
       for (k = 0; k < NT; k++) { int32_t px = 137 + k * 7 + k / 4 * 4; uint16_t pc = g.mute[k] ? GR(58, 56, 66) : MC(k); cv_rect(px, 229, 5, 5, pc); if (g.mute[k]) cv_rect(px + 1, 230, 3, 3, C_BLACK); if (k == (int32_t)g.trk) cv_rect(px, 236, 5, 2, th_hi); }
       if (recording) cv_rect(11, 212, 8, 8, C_HOT); }
     battery(now);
-    strip(C_UI);
+    strip(me);
 }
 SMALL static void grain(uint32_t y0, uint32_t rows)         /* SCAN: every third line is dimmer; DOT: every third column too */
 {
@@ -3777,7 +3777,7 @@ SMALL static void input(void)
         ui.seq_long = 1; ui.seq_t = now; vary(g.trk); ui.vary_t = now; app_say("RANDOM", "");
     }
     if (up >> B_SEQ & 1u && !ui.seq_long && IS_SEQ(ui.page)) {       /* SEQ again: the other row; then round; then out */
-        if (ui.ring) go(ui.back); else if (ui.page == PG_STEP) { ui.page = PG_LOCK; ui.seq_page = 1; ui.hint_t = 0; memset(ui.hot_t, 0, sizeof ui.hot_t); memset(ui.hot, 0, sizeof ui.hot); } else { ui.ring = 1; ui.rset = 1; ui.seq_page = 0; ui.page = PG_STEP; ui.rp = ui.sel % PG16; ui.rb = ui.sel / PG16 * PG16; ui.ring_t = now - 5000u; ui.hint_t = 0; ui.name_t = now; }
+        if (ui.ring) go(ui.back); else if (ui.page == PG_STEP) { ui.page = PG_LOCK; ui.seq_page = 1; ui.hint_t = 0; memset(ui.hot_t, 0, sizeof ui.hot_t); memset(ui.hot, 0, sizeof ui.hot); } else { ui.ring = 1; ui.rset = 0; ui.seq_page = 0; ui.page = PG_STEP; ui.rp = ui.sel % PG16; ui.rb = ui.sel / PG16 * PG16; ui.ring_t = now - 5000u; ui.hint_t = 0; ui.name_t = now; }
     }
     if (ui.ring) ring_follow(now, keys);
     was_seq = IS_SEQ(ui.page);
@@ -3786,7 +3786,7 @@ SMALL static void input(void)
     if (btn >> B_SEL & 1u && !ui.sel_long && IS_SEQ(ui.page) && now - ui.sel_t > 500u) {       /* on SEQ, held: back to the sequence as written */
         ui.sel_long = 1; if (undo_m == (int32_t)g.trk && undo_p == g.pat) { memcpy(sq[g.pat][g.trk], undo, sizeof undo); base_take(g.trk); } else { memcpy(sq[g.pat][g.trk], base[g.trk], sizeof base[0]); g.len[g.pat][g.trk] = blen[g.trk]; ui.sel = 0; } ui.vary_t = now; app_say("ORIGINAL", "");
     }
-    if (up >> B_SEL & 1u && !ui.sel_long && IS_SEQ(ui.page)) { ui.sel_long = 1; if (RSET) { ui.rset = 0; ui.seq_page = 0; } else if (ui.ring && ui.seq_page == 2u) { ui.rset = 1; ui.seq_page = 0; } else ui.seq_page = (uint8_t)(ui.ring ? (ui.seq_page + 1u) % 3u : ui.seq_page == 2u ? 0u : 2u); ui.page = (uint8_t)(PG_STEP + ui.seq_page); memset(ui.hot_t, 0, sizeof ui.hot_t); }      /* its next four knobs */
+    if (up >> B_SEL & 1u && !ui.sel_long && IS_SEQ(ui.page)) { ui.sel_long = 1; if (ui.ring) { ui.rset ^= 1u; ui.seq_page = 0; } else ui.seq_page = ui.seq_page == 2u ? 0 : 2; ui.page = (uint8_t)(PG_STEP + ui.seq_page); memset(ui.hot_t, 0, sizeof ui.hot_t); }      /* its next four knobs */
     if (btn >> B_REC & 1u && dn >> B_PLAY & 1u && !(btn >> B_GLO & 1u)) {      /* REC and PLAY: neither records nor plays */
         if (!(dn >> B_REC & 1u)) recording = ui.rec_was;
         dn &= ~(1u << B_REC | 1u << B_PLAY); ui.rec_long = 1; ui.qz_on = 1; ui.qz_t = now;
