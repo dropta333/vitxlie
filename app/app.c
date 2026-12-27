@@ -687,8 +687,10 @@ static void arp_run(float n)
  * With the euclidean sequencer on, a note for each of its pulses instead */
 static const uint8_t AN[NARATE] = {4, 2, 1, 1, 4, 2, 3}, AD[NARATE] = {1, 1, 1, 2, 3, 3, 1};
 static uint8_t eu[NT][8];
+static volatile uint8_t hand = 255;          /* the track being played by hand; 255 none */
+#define SEQ_OFF(m) (g.mute[m] || hand == (m))
 #define SA_ON(m) (g.p[m][PG_ARP][0] != 0)
-#define SA_WAIT(m) (g.mute[m] || (arp.count && arp.m == (m)))      /* (the keys take its place while they are held) */
+#define SA_WAIT(m) (SEQ_OFF(m) || (arp.count && arp.m == (m)))      /* (the keys take its place while they are held) */
 static void sa_note(uint32_t m, uint32_t k)
 {
     uint32_t r = g.p[m][PG_ARP][1] % NARATE, w = arp_wrap(m);
@@ -771,7 +773,7 @@ static float step_now(void) { float sw = (float)g.swing / 127.0f * 0.33f; return
 static void step_go(uint32_t m, uint32_t i)  /* the step written at i sounds */
 {
     track_t *t = &tk[m]; const step_t *s = stp(m, i), *nx = stp(m, (i + 1u) % g.len[g.pat][m]); float ss = step_samples();
-    if (!s->on || g.mute[m] || (s->chance < 127u && rand01() * 127.0f > (float)s->chance)) return;
+    if (!s->on || SEQ_OFF(m) || (s->chance < 127u && rand01() * 127.0f > (float)s->chance)) return;
     t->tone = s->tone ? s->tone / 127.0f : -1.0f;
     t->move = s->move ? s->move / 127.0f : -1.0f;
     t->at = (int8_t)i; t->ht = tick + (i != (uint32_t)t->pos); step_fire(m, s);
@@ -805,7 +807,7 @@ static void step_play(uint32_t m)
         if (!qz[m] && s->on && s->mt > 0) t->late_l = step_now() * (float)s->mt / 16.0f; else step_go(m, (uint32_t)t->pos);
         return;
     }
-    if (!s->on || g.mute[m] || (s->chance < 127u && rand01() * 127.0f > (float)s->chance)) return;
+    if (!s->on || SEQ_OFF(m) || (s->chance < 127u && rand01() * 127.0f > (float)s->chance)) return;
     t->tone = s->tone ? s->tone / 127.0f : -1.0f;
     t->move = s->move ? s->move / 127.0f : -1.0f;
     step_fire(m, s);
@@ -2398,7 +2400,7 @@ SMALL void app_init(void)
 static struct {
     uint32_t keys, btn, last, seq_t, hot_t[4], bpm_t, ask_t, name_t, msg_t, vary_t, intro_t, sel_t, rec_t, hint_t, glo_t, glo_ask, blank_ask, hint_h, busy_t;
     uint8_t page, seq_page, pslot, cursor, ask, ring;      /* ring: SEQ is seen round. rp: the place on it the knobs are on; rb: the step of the song at the top */
-    int32_t rp, rb; uint32_t lk, home_t, hold_t, qz_t, ring_t, oct_t, edit_t, picked; uint8_t home_on, hb, hold_on, rec_was, qz_on, was_ring, was_pg, was_mix[2], edit_used, oct_b, rset, mix_n, mix_pg, mix_at[2];      /* rset: the ring's own knobs. mix: how many of its pages were seen, the one shown (its first track), and where one was on each */
+    int32_t rp, rb; uint32_t lk, hand_t, home_t, hold_t, qz_t, ring_t, oct_t, edit_t, picked; uint8_t home_on, hb, hold_on, rec_was, qz_on, was_ring, was_pg, was_mix[2], edit_used, oct_b, rset, mix_n, mix_pg, mix_at[2];      /* rset: the ring's own knobs. mix: how many of its pages were seen, the one shown (its first track), and where one was on each */
     uint8_t boot_kept, glo_long, rec_long, held_used, seq_long, sel_long, back, intro, rec_n;
     int8_t sel, oct, rec_step;
     int32_t held, rec_key;                   /* the step held on SEQ, -1 none; the key being recorded live */
@@ -3282,6 +3284,7 @@ SMALL static void pic_live(void)               /* the keys there are, and what e
     static const char *const N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}; static const uint8_t WK[16] = PLAT_WHITE_KEYS, BK[11] = PLAT_BLACK_KEYS;
     uint16_t me = MC(g.trk); uint32_t i, j, k, down = ui.keys | ui.lk, scl = lv[0] && !drum(g.trk); int32_t o[4], x; char b[8];
     big(4, 50, scl ? "CHORDS" : drum(g.trk) ? "DRUM" : g.scale ? SC_NAME[g.scale] : "ALL NOTES", 2, C_UI); if (ui.oct) { b[0] = ui.oct > 0 ? '+' : '-'; b[1] = (char)('0' + (ui.oct < 0 ? -ui.oct : ui.oct)); b[2] = 0; big(236 - big_w(b, 2), 50, b, 2, th_hi); }
+    if (playing && hand == g.trk) big(208 - big_w("SEQ WAITS", 2), 50, "SEQ WAITS", 2, me);
     for (j = 0; j < 27u; j++) {
         uint32_t w = j < 16u, on, in; uint16_t q; const char *nm;
         k = w ? WK[j] : BK[j - 16u]; (void)key_notes(k, o); on = down >> k & 1u; nm = N[(o[0] + 120) % 12];
@@ -3791,6 +3794,7 @@ SMALL static void key_on(uint32_t k, uint32_t others)
     many_on(g.trk, kn[k], c, vel, mono(g.trk) && tk[g.trk].v[0].gate);
     if (recording) rec_note(o[0], lv[3], o, c);
 }
+SMALL static void hand_on(void) { if (hand == g.trk) return; seq_release(g.trk); tk[g.trk].roll_n = 0; hand = g.trk; }
 SMALL static void input(void)
 {
     static const uint8_t WK[16] = PLAT_WHITE_KEYS, BK[11] = PLAT_BLACK_KEYS;
@@ -3822,8 +3826,12 @@ SMALL static void input(void)
             else { if (!ui.held_used && ui.held == s) stp(g.trk, (uint32_t)s)->on = 0; ui.held = -1; }
             base_take(g.trk);
         } else if (is) {
+            if (ui.page == PG_LIVE) hand_on();
             key_on(k, keys & ~bit);
         } else { if (recording) rec_release(kc[k] ? kn[k][0] : -1, keys); if (!(ui.lk & bit)) key_off(k); }
+    }
+    if (hand != 255u) {
+        if (hand != g.trk) hand = 255; else if ((ui.page == PG_LIVE && keys) || ui.lk) ui.hand_t = now; else if ((float)(now - ui.hand_t) > step_samples() * (4000.0f / SR)) hand = 255;
     }
     if (ui.page == PG_SAVE && (dn & (1u << B_SAVE | 1u << B_SEL | 1u << B_REC))) {    /* anything that would lose work asks once more */
         uint32_t what = dn >> B_SAVE & 1u ? 1u : dn >> B_SEL & 1u ? 2u : 3u, sure = ui.ask == what && now - ui.ask_t < 3000u;
