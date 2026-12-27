@@ -18,4 +18,5 @@ void app_say(const char *a, const char *b);
 #define APP_SPLASH                       /* the app has its own intro (app.c): the platform's splash is a black screen */
 void app_splash(void);
 #define APP_BATTERY_RAW                  /* plat_battery_raw: the cell's reading, for the battery's level */
+#define APP_SYS_TEXT                     /* the platform's screens in our own letters: its typefaces stay out of the image (app.c) */
 #define APP_CANVAS_PX (240u * 80u)         /* the screen goes out in strips of 80 rows */
