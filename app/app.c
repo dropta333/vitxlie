@@ -2868,7 +2868,7 @@ SMALL static void pic_fx(uint16_t c)               /* both rows, four and four; 
 }
 SMALL static step_t *cur(void) { return stp(g.trk, (uint32_t)ui.sel); }
 #define RSET (ui.ring && ui.rset && IS_SEQ(ui.page))
-static const char *const R_NAME[4] = {"TRACK", "ACTIVE", "LENGTH", "ROTATE"};
+static const char *const R_NAME[4] = {"TRACK", "ACTIVE", "LENGTH", "GATE"};
 SMALL static const step_t *shown_at(uint32_t m, uint32_t T)      /* what m plays at step T since the start */
 {
     static step_t q; uint32_t i = T % g.len[g.pat][m];
@@ -2885,7 +2885,7 @@ SMALL static const step_t *shown(uint32_t m, uint32_t i)      /* step i as it so
 }
 SMALL static const char *how(uint32_t m) { return SA_ON(m) ? eu[m][EU_ON] ? "A+EUC" : "ARP" : eu[m][EU_ON] ? "EUCLID" : qz[m] ? "QUANT" : 0; }
 SMALL static float shift_of(uint32_t m, const step_t *s) { return qz[m] || eu[m][EU_ON] || SA_ON(m) ? 0.0f : (float)s->mt / 16.0f; }      /* how far from its step it sounds */      /* the sequence is not played just as it is written */
-SMALL static uint32_t sq_knob(uint32_t k) { return RSET ? (k < 2u ? 20u + k : k == 2u ? 2u : 7u) : (ui.page - PG_STEP) * 4u + k; }
+SMALL static uint32_t sq_knob(uint32_t k) { return RSET ? (k < 2u ? 20u + k : k) : ui.ring && IS_SEQ(ui.page) && k == 3u ? 7u : (ui.page - PG_STEP) * 4u + k; }
 SMALL static int32_t value(uint32_t k)                      /* what knob k holds on this page, 0..127 for its bar */
 {
     const step_t *s = cur();
@@ -3116,7 +3116,7 @@ SMALL static void intro_draw(uint32_t ms)
     }
 }
 
-SMALL static const char *knob_name(uint32_t k) { return drum(g.trk) && ui.page == PG_EDIT ? D_EDIT[k] : drum(g.trk) && ui.page == PG_ENV ? D_ENV[k] : RSET ? R_NAME[k] : K_NAME[ui.page][k]; }
+SMALL static const char *knob_name(uint32_t k) { return drum(g.trk) && ui.page == PG_EDIT ? D_EDIT[k] : drum(g.trk) && ui.page == PG_ENV ? D_ENV[k] : RSET ? R_NAME[k] : ui.ring && IS_SEQ(ui.page) && k == 3u ? "ROTATE" : K_NAME[ui.page][k]; }
 SMALL static void strip(uint16_t c)                      /* the four knobs, along the foot; the one being turned rises in its machine's colour */
 {
     if (ui.ring && IS_SEQ(ui.page)) { if (ui.hot[0] + ui.hot[1] + ui.hot[2] + ui.hot[3] <= 0.0f) return; cv_rect(0, 200, 240, 40, C_BLACK); }       /* (on the ring, only while a knob turns) */
@@ -3372,7 +3372,7 @@ SMALL static void pic_ring(uint32_t now)
       if (beat_left) { txt(b, "NEW IN "); num(beat_left, b + 7); big(229 - big_w(b, 2), 11, b, 2, th_hi); }
       else if (now - ui.msg_t < 1400u && ui.msg[0]) big(229 - big_w(ui.msg, 2), 11, ui.msg, 2, warns(ui.msg) ? C_HOT : th_hi);
       else { num(ui.sel + 1, b); q = txt_n(b); txt(t, b); t[q] = '/'; num(len, t + q + 1u); big(229 - big_w(t, 2), 11, t, 2, th_hi); x = 229 - big_w(t, 2) - 20; b[0] = (char)('A' + g.pat); b[1] = 0; cv_rect(x - 2, 9, 12, 14, C_UI); big(x + 1, 11, b, 2, C_BLACK); }
-      for (k = 0; k < 2; k++) cv_rect(11 + k * 7, 229, 5, 5, k == ui.rset ? th_hi : shade(C_UI, 0.45f));
+      for (k = 0; k < 2; k++) cv_rect(11 + k * 7, 229, 5, 5, k != ui.rset ? th_hi : shade(C_UI, 0.45f));
       for (k = 0; k < NT; k++) { int32_t px = 137 + k * 7 + k / 4 * 4; uint16_t pc = g.mute[k] ? GR(58, 56, 66) : MC(k); cv_rect(px, 229, 5, 5, pc); if (g.mute[k]) cv_rect(px + 1, 230, 3, 3, C_BLACK); if (k == (int32_t)g.trk) cv_rect(px, 236, 5, 2, th_hi); }
       if (recording) cv_rect(11, 212, 8, 8, C_HOT); }
     battery(now);
@@ -3565,7 +3565,7 @@ SMALL static void turn(uint32_t k, int32_t d)
         uint32_t q = sq_knob(k);
         if (q == 20u) { all_off(); trk_to((int32_t)m + (up ? 1 : -1)); ring_to(); ui.name_t = plat_ms(); hot(k); return; }
         if (q == 21u) { g.mute[m] = (uint8_t)!up; hot(k); return; }
-        if (q != 2u && q != 7u && q < 10u) { ui.held_used = 1; s->on = 1; }          /* the step under the cursor */
+        if (q != 2u && q != 7u && q < 10u && !RSET) { ui.held_used = 1; s->on = 1; }          /* the step under the cursor */
         switch (q) {
         case 0: { int32_t dd = clamp(s->note[0] + d, 12, 108) - s->note[0]; for (i = 0; i < 4u; i++) if (s->note[i] >= 0) s->note[i] = (int8_t)clamp(s->note[i] + dd, 0, 120); break; }
         case 1: s->vel = (uint8_t)clamp(s->vel + d * 2, 1, 127); break;
@@ -3777,7 +3777,7 @@ SMALL static void input(void)
         ui.seq_long = 1; ui.seq_t = now; vary(g.trk); ui.vary_t = now; app_say("RANDOM", "");
     }
     if (up >> B_SEQ & 1u && !ui.seq_long && IS_SEQ(ui.page)) {       /* SEQ again: the other row; then round; then out */
-        if (ui.ring) go(ui.back); else if (ui.page == PG_STEP) { ui.page = PG_LOCK; ui.seq_page = 1; ui.hint_t = 0; memset(ui.hot_t, 0, sizeof ui.hot_t); memset(ui.hot, 0, sizeof ui.hot); } else { ui.ring = 1; ui.rset = 0; ui.seq_page = 0; ui.page = PG_STEP; ui.rp = ui.sel % PG16; ui.rb = ui.sel / PG16 * PG16; ui.ring_t = now - 5000u; ui.hint_t = 0; ui.name_t = now; }
+        if (ui.ring) go(ui.back); else if (ui.page == PG_STEP) { ui.page = PG_LOCK; ui.seq_page = 1; ui.hint_t = 0; memset(ui.hot_t, 0, sizeof ui.hot_t); memset(ui.hot, 0, sizeof ui.hot); } else { ui.ring = 1; ui.rset = 1; ui.seq_page = 0; ui.page = PG_STEP; ui.rp = ui.sel % PG16; ui.rb = ui.sel / PG16 * PG16; ui.ring_t = now - 5000u; ui.hint_t = 0; ui.name_t = now; }
     }
     if (ui.ring) ring_follow(now, keys);
     was_seq = IS_SEQ(ui.page);
