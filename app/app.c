@@ -3271,7 +3271,7 @@ static void pic_ring(uint32_t now)
     }
     here = bar && (int32_t)(tick / PG16 * PG16 % 128u) == ui.rb;
     for (i = 0; i < 16; i++) { ring_xy((float)i / 16.0f, (float)RR + 6.0f, &x, &y); cv_rect(x - 1, y - 1, i & 3 ? 2 : 3, i & 3 ? 2 : 3, i & 3 ? shade(C_UI, 0.35f) : C_UI); }
-    for (i = 0; i < 4; i++) { static const uint8_t NX[4] = {120, 222, 120, 18}, NY[4] = {40, 139, 233, 139}; b[0] = (char)('1' + i); b[1] = 0; big(NX[i] - big_w(b, 2) / 2, NY[i] - 5, b, 2, hand >= 0.0f && (int32_t)hand / 4 == i ? th_hi : shade(C_UI, 0.6f)); }
+    for (i = 0; i < 4; i++) { static const uint8_t NX[4] = {120, 222, 120, 18}, NY[4] = {40, 139, 233, 139}; num(ring_at(g.trk, i * 4) + 1, b); big(NX[i] - big_w(b, 2) / 2 + (b[1] && b[2] ? i == 1 ? 3 : i == 3 ? -3 : 0 : 0), NY[i] - 5, b, 2, hand >= 0.0f && (int32_t)hand / 4 == i ? th_hi : shade(C_UI, 0.6f)); }
     if (hand >= 0.0f) for (i = 9; i > 0; i--) { int32_t x1, y1; ring_xy((hand - (float)i * 0.12f) / 16.0f, 26.0f, &x, &y); ring_xy((hand - (float)i * 0.12f) / 16.0f, (float)RR, &x1, &y1); thin(x, y, x1, y1, 1, shade(th_hi, 0.26f - 0.025f * (float)i)); }
     for (j = -NT; j <= NT; j++) {            /* the silent ones first, then those that sound; the one being worked on goes last, over the others */
         uint32_t m = j < 0 ? O[j + NT] : j < NT ? O[j] : g.trk; int32_t sel = m == g.trk; float r = (float)RR; uint16_t c, line;
