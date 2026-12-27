@@ -18,9 +18,11 @@ enum { M_REESE, M_ACID, M_PSY, M_EBM, M_PUNK, M_RUMBLE, M_HYPER, M_STAB, M_HOOVE
 #define PGT 8u                               /* a page of tracks on the mixer and on SEQ: 1 to 8, 9 to 12 */
 #define TP0 (ui.page == PG_MIX ? (uint32_t)ui.mix_pg : g.trk / PGT * PGT)              /* the first one of the page being shown, and how many */
 #define TPN (NT - TP0 < PGT ? NT - TP0 : PGT)
-enum { PG_SOUND, PG_EDIT, PG_ENV, PG_LFO, PG_FX, PG_ARP, NPP, PG_STEP = NPP, PG_LOCK, PG_TRACK, PG_GLO, PG_SCALE, PG_MIX, PG_ARP2, PG_MORE, PG_MORE2, PG_GLO2, PG_GLO3, PG_FILT, PG_SAVE, PG_GLO4, NPG };
+enum { PG_SOUND, PG_EDIT, PG_ENV, PG_LFO, PG_FX, PG_ARP, NPP, PG_STEP = NPP, PG_LOCK, PG_TRACK, PG_GLO, PG_SCALE, PG_MIX, PG_ARP2, PG_MORE, PG_MORE2, PG_GLO2, PG_GLO3, PG_FILT, PG_SAVE, PG_GLO4, PG_FX2, PG_LFO2, NPG };
 #define IS_GLO(p) ((p) == PG_GLO || (p) == PG_GLO2 || (p) == PG_GLO3 || (p) == PG_GLO4)
 #define GLO_K(p, k) (((p) == PG_GLO ? 0u : (p) == PG_GLO2 ? 4u : (p) == PG_GLO3 ? 8u : 12u) + (k))
+#define IS_FX(p) ((p) == PG_FX || (p) == PG_FX2)
+#define IS_LFO(p) ((p) == PG_LFO || (p) == PG_LFO2)
 #define IS_MORE(p) ((p) == PG_MORE || (p) == PG_MORE2)
 #define IS_SEQ(p) ((p) >= PG_STEP && (p) <= PG_TRACK)
 #define NV 4
@@ -63,6 +65,11 @@ static uint8_t more[NT][4], morem[NMACH][4], more2[NT][4], morem2[NMACH][4];
 enum { FL_LP, FL_LP4, FL_BP, FL_HP, NFL };
 static const char *const FL_NAME[NFL] = {"LP", "LP4", "BP", "HP"};
 static uint8_t flt[NT][4], fltm[NMACH][4];
+/* FX's second row (GATE, PHASER, FLANGE, RING; nothing at 0) and the second LFO, kept as the first one is. Last in a project */
+enum { F2_GATE, F2_PHASE, F2_FLANG, F2_RING };
+static uint8_t fx2[NT][4], fx2m[NMACH][4], lf2[NT][4], lf2m[NMACH][4];
+static void lf2_init(uint8_t *q) { q[0] = 4; q[1] = q[2] = q[3] = 0; }
+static void fx2_init(uint8_t *q) { q[0] = q[1] = q[2] = q[3] = 0; }
 static void flt_init(uint8_t *q) { q[0] = 127; q[1] = 0; q[2] = FL_LP; q[3] = 64; }
 /* where each machine lives, so that they leave each other room: the deep basses keep below, the synths let go of what is under
  * them, the metal stays on top. It comes with every preset; what was saved keeps the filter it was saved with */
@@ -116,16 +123,16 @@ static const char *const K_NAME[NPG][4] = {
     {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"RATE", "DEPTH", "WAVE", "TARGET"},
     {"ECHO", "DELAY", "REVERB", "PUMP"}, {"MODE", "RATE", "LENGTH", "GATE"}, {"NOTE", "VEL", "LENGTH", "GATE"}, {"SLIDE", "CHANCE", "ROLL", "ROTATE"},
     {"TONE", "MOVE", "VARY", "LEVEL"}, {"TEMPO", "SWING", "HUMAN", "PITCH"},
-    {"ROOT", "SCALE", "CHORD", "SNAP"}, {"TRACK", "LEVEL", "PAN", "ACTIVE"}, {"OCTAVE", "HOLD", "SWING", "ACCENT"}, {"PUNCH", "DRIVE", "DECAY", "CRUSH"}, {"TUNE", "LOWCUT", "DRIFT", "WIDTH"}, {"FILTER", "GLUE", "DELAY", "REVERB"}, {"CLICK", "CHANNEL", "GLOW", "START"}, {"FREQ", "RESO", "TYPE", "ENV"}, {"SLOT", "CURSOR", "LETTER", "NAME"}, {"THEME", "COLOR", "SCREEN", "FONT"}};
+    {"ROOT", "SCALE", "CHORD", "SNAP"}, {"TRACK", "LEVEL", "PAN", "ACTIVE"}, {"OCTAVE", "HOLD", "SWING", "ACCENT"}, {"PUNCH", "DRIVE", "DECAY", "CRUSH"}, {"TUNE", "LOWCUT", "DRIFT", "WIDTH"}, {"FILTER", "GLUE", "DELAY", "REVERB"}, {"CLICK", "CHANNEL", "GLOW", "START"}, {"FREQ", "RESO", "TYPE", "ENV"}, {"SLOT", "CURSOR", "LETTER", "NAME"}, {"THEME", "COLOR", "SCREEN", "FONT"}, {"GATE", "PHASER", "FLANGE", "RING"}, {"RATE", "DEPTH", "WAVE", "TARGET"}};
 /* the highest value of each knob (small ones are lists: a detent each) */
 #define NAMODE 24
 #define NARATE 7
-enum { LT_TONE, LT_SHAPE, LT_PITCH, LT_LEVEL, LT_MOVE, LT_DIRT, LT_RESO, LT_SUB, LT_NOISE, LT_PUNCH, LT_DRIVE, LT_DECAY, LT_CRUSH, LT_CUT, LT_WIDTH, LT_PAN, LT_ECHO, LT_SPACE, LT_FREQ, NLT };
+enum { LT_TONE, LT_SHAPE, LT_PITCH, LT_LEVEL, LT_MOVE, LT_DIRT, LT_RESO, LT_SUB, LT_NOISE, LT_PUNCH, LT_DRIVE, LT_DECAY, LT_CRUSH, LT_CUT, LT_WIDTH, LT_PAN, LT_ECHO, LT_SPACE, LT_FREQ, LT_REP, LT_PUMP, LT_GATE, LT_PHASE, LT_FLANG, LT_RING, NLT };
 #define KP(pg, k) ((pg) == PG_FX && (k) < 2u ? 1u - (k) : (k))      /* knob to parameter: on FX the first two are kept the other way round */
 static const uint8_t PMAX[NPP][4] = {{127, 127, 127, 127}, {127, 127, 127, 127}, {127, 127, 127, 127}, {7, 127, 3, NLT - 1}, {127, 127, 127, 127}, {NAMODE - 1, NARATE - 1, 3, 127}};
 static const char *const L_RATE[8] = {"4B", "2B", "1B", "1/2", "1/4", "1/8", "/16", "/32"}, *const L_WAVE[4] = {"SIN", "SAW", "SQR", "RND"},
-    *const L_DEST[NLT] = {"TON", "SHA", "PIT", "LEV", "MOV", "DRT", "RES", "SUB", "NOI", "PUN", "DRV", "DEC", "CRU", "LOW", "WID", "PAN", "DLY", "REV", "FRQ"},
-    *const L_FULL[NLT] = {"TONE", "SHAPE", "PITCH", "LEVEL", "MOVE", "DIRT", "RESO", "SUB", "NOISE", "PUNCH", "DRIVE", "DECAY", "CRUSH", "LOWCUT", "WIDTH", "PAN", "DELAY", "REVERB", "FREQ"}, *const A_MODE[NAMODE] = {"OFF", "UP", "DWN", "U-D", "RND", "D-U", "CON", "DIV", "PED", "PIN", "2X", "SKP", "PLY", "WLK", "CHD", "LOK", "GOA", "TRN", "ACD", "GLP", "DRK", "EBM", "DNB", "HYP"},
+    *const L_DEST[NLT] = {"TON", "SHA", "PIT", "LEV", "MOV", "DRT", "RES", "SUB", "NOI", "PUN", "DRV", "DEC", "CRU", "LOW", "WID", "PAN", "DLY", "REV", "FRQ", "ECH", "PMP", "GAT", "PHA", "FLA", "RNG"},
+    *const L_FULL[NLT] = {"TONE", "SHAPE", "PITCH", "LEVEL", "MOVE", "DIRT", "RESO", "SUB", "NOISE", "PUNCH", "DRIVE", "DECAY", "CRUSH", "LOWCUT", "WIDTH", "PAN", "DELAY", "REVERB", "FREQ", "ECHO", "PUMP", "GATE", "PHASER", "FLANGE", "RING"}, *const A_MODE[NAMODE] = {"OFF", "UP", "DWN", "U-D", "RND", "D-U", "CON", "DIV", "PED", "PIN", "2X", "SKP", "PLY", "WLK", "CHD", "LOK", "GOA", "TRN", "ACD", "GLP", "DRK", "EBM", "DNB", "HYP"},
     *const A_NAME[NAMODE] = {"OFF", "UP", "DOWN", "UP DOWN", "RANDOM", "DOWN UP", "CONVERGE", "DIVERGE", "PEDAL LOW", "PEDAL HIGH", "TWICE", "SKIP", "AS PLAYED", "WALK", "CHORDS", "LOCKED RND", "GOA", "TRANCE", "ACID", "GALLOP", "DARK", "EBM", "DRUM N BASS", "HYPER"},
     *const A_RATE[NARATE] = {"1/4", "1/8", "/16", "/32", "8T", "16T", "8D"};
 static const float LFO_BEATS[8] = {16.0f, 8.0f, 4.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f};
@@ -419,7 +426,7 @@ typedef struct {                             /* a track: its voices, its filter,
     volatile uint8_t choke; float str_lp, vib;                       /* the string, the ensemble */
     uint32_t str_at, str_len, ens_at;
     volatile uint8_t pluck;
-    float dt, denv, nenv, s1, s2, hold; uint8_t burst; uint32_t hh[6], rn; float fs[2][4]; volatile float fq; float md, pl, pr, pun, hc[3][2], cn, cv[2]; uint32_t wat;       /* a drum: time since its hit, and its envelopes */
+    float dt, denv, nenv, s1, s2, hold; uint8_t burst; uint32_t hh[6], rn; float fs[2][4]; volatile float fq; float md, md2, ph2, rnd2, rph, pph, fph, gg, ap[2][5], pl, pr, pun, hc[3][2], cn, cv[2]; uint32_t wat;       /* a drum: time since its hit, and its envelopes */
 } track_t;
 static track_t tk[NT];
 static uint32_t v_age, rnd = 0x1234567u;
@@ -660,7 +667,7 @@ static void clock_run(float n)
 {
     uint32_t m;
     if (stop_req) { stop_req = 0; playing = 0; if (!arp.down) arp_stop(); for (m = 0; m < NT; m++) { seq_release(m); tk[m].pos = -1; tk[m].roll_n = 0; } }
-    if (start_req) { start_req = 0; playing = 1; tick = 0xFFFFFFFFu; step_left = late = 0.0f; ext_ticks = 0; for (m = 0; m < NT; m++) tk[m].lfo2 = 0.0f; }
+    if (start_req) { start_req = 0; playing = 1; tick = 0xFFFFFFFFu; step_left = late = 0.0f; ext_ticks = 0; for (m = 0; m < NT; m++) tk[m].lfo2 = tk[m].ph2 = 0.0f; }
     for (m = 0; m < NT; m++) {
         track_t *t = &tk[m];
         if (t->gate_left > 0.0f && (t->gate_left -= n) <= 0.0f) seq_release(m);
@@ -817,7 +824,12 @@ COLDF void lowcut(float *x, uint32_t n, float *s, float c)        /* two gentle 
     s[0] = fm_flush(a); s[1] = fm_flush(b);
 }
 /* a knob's value, 0..127, with the LFO on it when it is the LFO's target */
-static float lfo_on(const track_t *t, uint32_t m, uint32_t id, float v) { return g.p[m][PG_LFO][3] == id ? fm_clampf(v + t->md * 64.0f, 0.0f, 127.0f) : v; }
+static int lfo_at(uint32_t m, uint32_t id) { return g.p[m][PG_LFO][3] == id || (lf2[m][1] && lf2[m][3] == id); }      /* one of its two LFOs is on that */
+static float lfo_on(const track_t *t, uint32_t m, uint32_t id, float v)
+{
+    if (g.p[m][PG_LFO][3] == id) v = fm_clampf(v + t->md * 64.0f, 0.0f, 127.0f);
+    return lf2[m][1] && lf2[m][3] == id ? fm_clampf(v + t->md2 * 64.0f, 0.0f, 127.0f) : v;
+}
 static float cut_c(float v) { float f = 20.0f * fm_exp2f(v * (5.7f / 127.0f)) * (6.2831853f / SR); return f / (1.0f + f); }      /* 20 Hz .. 1 kHz */
 static float punch(track_t *t, uint32_t m, uint32_t n)      /* PUNCH: the start of each note forward, what follows a little back */
 {
@@ -854,7 +866,7 @@ static float flt_hz(float v) { return 22.0f * fm_exp2f(v * (9.6f / 127.0f)); }
 static float flt_kk(uint32_t reso) { return 1.9f - 1.8f * (float)reso / 127.0f; }
 static int flt_on(uint32_t m)                /* 0: it would change nothing */
 {
-    const uint8_t *q = flt[m]; if (g.p[m][PG_LFO][3] == LT_FREQ && g.p[m][PG_LFO][1]) return 1;
+    const uint8_t *q = flt[m]; if ((g.p[m][PG_LFO][3] == LT_FREQ && g.p[m][PG_LFO][1]) || (lf2[m][3] == LT_FREQ && lf2[m][1])) return 1;
     return q[2] == FL_BP || (q[2] == FL_HP ? q[0] || q[3] > 64u : q[0] < 127u || q[3] < 64u || q[1]);
 }
 COLDF void flt_run(track_t *t, uint32_t m, float *L, float *R, uint32_t n, float env)      /* env: the note's envelope, 0..1 */
@@ -874,6 +886,54 @@ COLDF void flt_run(track_t *t, uint32_t m, float *L, float *R, uint32_t n, float
         t->fs[c][0] = fm_flush(s0); t->fs[c][1] = fm_flush(s1); t->fs[c][2] = fm_flush(s2); t->fs[c][3] = fm_flush(s3);
     }
 }
+/* FX's second row, on the track before its sends. GATE: open for less and less of each sixteenth; PHASER: four all-passes swept
+ * against the sound; FLANGE: a line of under 5 ms that sways and feeds itself; RING: turned over by a sine, higher as it opens.
+ * At nothing, each costs nothing */
+#define FLN 256u
+static int16_t fll[NT][FLN]; static uint8_t fla[NT];
+static int fx2_on(uint32_t m) { return (fx2[m][0] | fx2[m][1] | fx2[m][2] | fx2[m][3]) || (g.p[m][PG_LFO][1] && g.p[m][PG_LFO][3] >= LT_GATE) || (lf2[m][1] && lf2[m][3] >= LT_GATE); }
+COLDF void fx2_run(track_t *t, uint32_t m, float *L, float *R, uint32_t n)
+{
+    uint32_t j, c, i; float v, k, x, y;
+    v = lfo_on(t, m, LT_RING, (float)fx2[m][F2_RING]) / 127.0f;
+    if (v > 0.004f) {
+        float a = t->rph, inc = 55.0f / SR * fm_exp2f(v * 4.3f), dry; k = fm_minf(1.0f, v * 2.4f); dry = 1.0f - k * 0.85f; k *= 1.45f;
+        for (j = 0; j < n; j++) { a = wrap(a + inc); x = dry + sn(a) * k; L[j] *= x; if (R) R[j] *= x; }
+        t->rph = a;
+    }
+    v = lfo_on(t, m, LT_PHASE, (float)fx2[m][F2_PHASE]) / 127.0f;
+    if (v > 0.004f) {
+        float fb = 0.15f + 0.6f * v; k = fm_minf(0.5f, v * 1.4f);
+        t->pph = wrap(t->pph + 0.23f * (float)n / SR);
+        for (c = 0; c < (R ? 2u : 1u); c++) {
+            float *q = c ? R : L, *z = t->ap[c], w = fm_tanf(3.14159265f * 300.0f / SR * fm_exp2f(1.6f + 1.9f * sn(wrap(t->pph + (c ? 0.2f : 0.0f))))), a = (w - 1.0f) / (w + 1.0f), s0 = z[0], s1 = z[1], s2 = z[2], s3 = z[3], s4 = z[4];
+            for (j = 0; j < n; j++) {
+                x = q[j] + s4 * fb; y = a * x + s0; s0 = x - a * y; x = y; y = a * x + s1; s1 = x - a * y; x = y; y = a * x + s2; s2 = x - a * y; x = y; y = a * x + s3; s3 = x - a * y;
+                s4 = y > 2.0f ? 2.0f : y < -2.0f ? -2.0f : y; q[j] = q[j] * (1.0f - k) + s4 * k * 1.1f;
+            }
+            z[0] = fm_flush(s0); z[1] = fm_flush(s1); z[2] = fm_flush(s2); z[3] = fm_flush(s3); z[4] = fm_flush(s4);
+        }
+    }
+    v = lfo_on(t, m, LT_FLANG, (float)fx2[m][F2_FLANG]) / 127.0f;
+    if (v > 0.004f) {
+        int16_t *l = fll[m]; uint32_t at = fla[m]; float d0 = 128.0f + 108.0f * sn(t->fph), d1, fb = 0.2f + 0.62f * v; k = fm_minf(0.8f, v * 2.0f);
+        t->fph = wrap(t->fph + 0.17f * (float)n / SR); d1 = (128.0f + 108.0f * sn(t->fph) - d0) / (float)n;
+        for (j = 0; j < n; j++) {
+            float f; d0 += d1; i = (uint32_t)d0; f = d0 - (float)i;
+            y = ((float)l[(at - i) & (FLN - 1u)] * (1.0f - f) + (float)l[(at - i - 1u) & (FLN - 1u)] * f) * (1.0f / 8000.0f);
+            x = R ? (L[j] + R[j]) * 0.5f : L[j]; at = (at + 1u) & (FLN - 1u); l[at] = q16(sat(x + y * fb) * 8000.0f);
+            L[j] = L[j] * (1.0f - 0.3f * k) + y * k; if (R) R[j] = R[j] * (1.0f - 0.3f * k) + y * k;
+        }
+        fla[m] = (uint8_t)at;
+    }
+    v = lfo_on(t, m, LT_GATE, (float)fx2[m][F2_GATE]) / 127.0f;
+    if (v > 0.004f) {
+        float st = step_samples(), ph = (playing ? (float)beat_samples : t->lfo * st * 4.0f) / st, inc = 1.0f / st, duty = 0.88f - 0.66f * v, lo = 1.0f - fm_minf(1.0f, v * 2.2f), a = t->gg, up = 1.0f + 0.4f * v;
+        ph -= fm_floorf(ph);
+        for (j = 0; j < n; j++) { a += ((ph < duty ? 1.0f : lo) - a) * 0.016f; ph += inc; if (ph >= 1.0f) ph -= 1.0f; x = a * up; L[j] *= x; if (R) R[j] *= x; }
+        t->gg = a;
+    } else t->gg = 1.0f;
+}
 /* one track's n frames, added to its core's dry bus and to its two sends */
 static float pan_l(float v) { return v <= 64.0f ? 1.0f : (127.0f - v) / 63.0f; }
 static float pan_r(float v) { return v >= 64.0f ? 1.0f : v / 64.0f; }
@@ -882,6 +942,14 @@ static void pan_to(track_t *t, uint32_t m, uint32_t n, float *pl, float *pr, flo
     float v = lfo_on(t, m, LT_PAN, (float)pan[m]), l = pan_l(v), r = pan_r(v);
     if (t->pl + t->pr <= 0.0f) { t->pl = l; t->pr = r; }
     *pl = t->pl; *pr = t->pr; *dl = (l - t->pl) / (float)n; *dr = (r - t->pr) / (float)n; t->pl = l; t->pr = r;
+}
+static float lfo_wave(uint32_t w, float ph, float rnd) { return w == 0u ? sn(ph) : w == 1u ? 1.0f - 2.0f * ph : w == 2u ? (ph < 0.5f ? 1.0f : -1.0f) : rnd; }
+static float lfo_two(track_t *t, uint32_t m, uint32_t n, uint32_t *rn)      /* the second one: a block further, and how far it pushes */
+{
+    if (!lf2[m][1]) { t->md2 = 0.0f; return 0.0f; }
+    t->ph2 += (float)n / (step_samples() * 4.0f * LFO_BEATS[lf2[m][0] & 7u]);
+    if (t->ph2 >= 1.0f) { t->ph2 -= fm_floorf(t->ph2); t->rnd2 = noise(rn); t->rn = *rn; }
+    return lfo_wave(lf2[m][2], t->ph2, t->rnd2) * (float)lf2[m][1] / 127.0f;
 }
 /* the targets that both a synth and a drum have as a plain 0..1 */
 static void lfo_to(uint32_t tgt, float d, float *move, float *dirt, float *reso, float *sub, float *nz, float *echo, float *space)
@@ -898,7 +966,7 @@ static void track_run(uint32_t m, uint32_t n, work_t *w)
     static const float MG[NMACH] = {0.85f, 1.05f, 1.35f, 0.85f, 1.5f, 0.75f, 1.45f, 1.3f, 0.9f, 3.1f, 2.0f, 1.1f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.8f};
     uint32_t i, j, k, any = 0, tgt = p[PG_LFO][3], nv = one ? 1u : NV, wide = mc == M_REESE || mc == M_HYPER || mc == M_METAL, rn = t->rn;
     float *L = w->L, *R = w->R, *S = w->S, *E = w->E, *A = w->A, *B = w->B, *C = w->C;
-    float ld = p[PG_LFO][1] / 127.0f, lw, trem = 1.0f, bend = (float)((int32_t)more[m][MO_TUNE] - 64 + g.shift), reso = p[PG_EDIT][0] / 127.0f, subv = p[PG_EDIT][1] / 127.0f, nz = p[PG_EDIT][3] / 127.0f;
+    float ld = p[PG_LFO][1] / 127.0f, lw, w2, trem = 1.0f, bend = (float)((int32_t)more[m][MO_TUNE] - 64 + g.shift), reso = p[PG_EDIT][0] / 127.0f, subv = p[PG_EDIT][1] / 127.0f, nz = p[PG_EDIT][3] / 127.0f;
     float tone = t->tone >= 0.0f ? t->tone : p[0][0] / 127.0f, shape = p[0][1] / 127.0f, move = t->move >= 0.0f ? t->move : p[0][2] / 127.0f, dirt = p[0][3] / 127.0f;
     float ca = envc[0][p[PG_ENV][0]], cd = envc[1][p[PG_ENV][1]], sus = p[PG_ENV][2] / 127.0f, cr = envc[2][p[PG_ENV][3]];
     float echo = p[PG_FX][0] / 127.0f, space = p[PG_FX][2] / 127.0f, pump = p[PG_FX][3] / 127.0f, lv = g.mute[m] ? 0.0f : g.level[m] / 100.0f * PTRIM[mc][g.preset[m]] / 64.0f;
@@ -914,6 +982,13 @@ static void track_run(uint32_t m, uint32_t n, work_t *w)
     lw = p[PG_LFO][2] == 0u ? sn(t->lfo2) : p[PG_LFO][2] == 1u ? 1.0f - 2.0f * t->lfo2 : p[PG_LFO][2] == 2u ? (t->lfo2 < 0.5f ? 1.0f : -1.0f) : t->lrnd;
     if (tgt == 1u) shape = fm_clampf(shape + lw * ld * 0.5f, 0.0f, 1.0f); else if (tgt == 2u) bend += lw * ld * 12.0f; else if (tgt == 3u) trem = 1.0f - ld * (0.5f - 0.5f * lw);
     t->md += (lw * ld - t->md) * 0.45f; lfo_to(tgt, t->md, &move, &dirt, &reso, &subv, &nz, &echo, &space);
+    w2 = lfo_two(t, m, n, &rn);
+    if (lf2[m][1]) {
+        uint32_t q = lf2[m][3];
+        if (q == 1u) shape = fm_clampf(shape + w2 * 0.5f, 0.0f, 1.0f); else if (q == 2u) bend += w2 * 12.0f; else if (q == 3u) trem *= 1.0f - 0.5f * ((float)lf2[m][1] / 127.0f - w2);
+        t->md2 += (w2 - t->md2) * 0.45f; lfo_to(q, t->md2, &move, &dirt, &reso, &subv, &nz, &echo, &space);
+    }
+    pump = lfo_on(t, m, LT_PUMP, pump * 127.0f) / 127.0f;
     gd = lfo_on(t, m, LT_DECAY, (float)more2[m][M2_DECAY]);
     if (gd != 64.0f) {         /* DECAY: the whole note shorter or longer, with its filter; short also lets go of the sustain */
         x = dec_k(gd); cd = fm_minf(0.5f, cd / x); cr = fm_minf(0.5f, cr / x); if (x < 1.0f) sus *= gd / 64.0f; edk = x;
@@ -940,6 +1015,7 @@ static void track_run(uint32_t m, uint32_t n, work_t *w)
     default: ratio = 1.0f + shape * 5.0f; bend += t->fenv * t->fenv * move * 40.0f; oct += 1.5f; kq = 0.3f; break;
     }
     if (!tgt) oct += lw * ld * 4.0f;
+    if (lf2[m][1] && !lf2[m][3]) oct += w2 * 4.0f;
     cut = fm_clampf(20.0f * fm_exp2f(oct), 25.0f, 15000.0f);
     t->cut = oct;
     G = fm_tanf(3.14159265f * cut / SR); r = 1.0f / (1.0f + G); G *= r;
@@ -1059,15 +1135,19 @@ static void track_run(uint32_t m, uint32_t n, work_t *w)
         for (j = 0; j < n; j++) { float y = L[j]; at = (at + 1u) & (ENS - 1u); l[at] = q16(y * ENL); a0 += da; b0 += db; L[j] = y * 0.62f + tap(l, at, a0) * (wt / ENL); R[j] = y * 0.62f + tap(l, at, b0) * (wt / ENL); }
         t->ens_at = at; wide = 1;
     }
-    if (more2[m][M2_DRIVE] || tgt == LT_DRIVE) { x = lfo_on(t, m, LT_DRIVE, (float)more2[m][M2_DRIVE]) / 127.0f; overdrive(L, n, x); if (wide) overdrive(R, n, x); }
-    if (more2[m][M2_CRUSH] || tgt == LT_CRUSH) crusher(L, wide ? R : 0, n, t, lfo_on(t, m, LT_CRUSH, (float)more2[m][M2_CRUSH]) / 127.0f);
+    if (more2[m][M2_DRIVE] || lfo_at(m, LT_DRIVE)) { x = lfo_on(t, m, LT_DRIVE, (float)more2[m][M2_DRIVE]) / 127.0f; overdrive(L, n, x); if (wide) overdrive(R, n, x); }
+    if (more2[m][M2_CRUSH] || lfo_at(m, LT_CRUSH)) crusher(L, wide ? R : 0, n, t, lfo_on(t, m, LT_CRUSH, (float)more2[m][M2_CRUSH]) / 127.0f);
     if (flt_on(m)) {
         for (x = 0.0f, i = 0; i < nv; i++) if (v[i].amp > x) x = v[i].amp;
         { float up = 1.0f + dirt * 0.9f; for (j = 0; j < n; j++) { float q = S[j] * up; L[j] += q; if (wide) R[j] += q; S[j] = 0.0f; } }       /* (the sub goes through it too) */
         flt_run(t, m, L, wide ? R : 0, n, x);
     } else t->fq = (float)flt[m][0];
-    if (more[m][MO_CUT] || tgt == LT_CUT) { x = cut_c(lfo_on(t, m, LT_CUT, (float)more[m][MO_CUT])); lowcut(L, n, t->hc[0], x); if (wide) lowcut(R, n, t->hc[1], x); if (subv > 0.0f || LOWSUB(mc)) lowcut(S, n, t->hc[2], x); }
-    if (more2[m][M2_WIDTH] || tgt == LT_WIDTH) {
+    if (more[m][MO_CUT] || lfo_at(m, LT_CUT)) { x = cut_c(lfo_on(t, m, LT_CUT, (float)more[m][MO_CUT])); lowcut(L, n, t->hc[0], x); if (wide) lowcut(R, n, t->hc[1], x); if (subv > 0.0f || LOWSUB(mc)) lowcut(S, n, t->hc[2], x); }
+    if (fx2_on(m)) {
+        if (subv > 0.0f || LOWSUB(mc)) { float up = 1.0f + dirt * 0.9f; for (j = 0; j < n; j++) { x = S[j] * up; L[j] += x; if (wide) R[j] += x; S[j] = 0.0f; } }
+        fx2_run(t, m, L, wide ? R : 0, n);
+    }
+    if (more2[m][M2_WIDTH] || lfo_at(m, LT_WIDTH)) {
         if (!wide) { for (j = 0; j < n; j++) R[j] = L[j]; wide = 1; }
         widen(L, R, A, n, m, t, lfo_on(t, m, LT_WIDTH, (float)more2[m][M2_WIDTH]) / 127.0f); for (j = 0; j < n; j++) { L[j] += A[j]; R[j] -= A[j]; }
     }
@@ -1108,6 +1188,12 @@ static void drum_run(uint32_t m, uint32_t n, work_t *wk_)
     lw = p[PG_LFO][2] == 0u ? sn(t->lfo2) : p[PG_LFO][2] == 1u ? 1.0f - 2.0f * t->lfo2 : p[PG_LFO][2] == 2u ? (t->lfo2 < 0.5f ? 1.0f : -1.0f) : t->lrnd;
     if (!tgt) tone = fm_clampf(tone + lw * ld * 0.5f, 0.0f, 1.0f); else if (tgt == 1u) shape = fm_clampf(shape + lw * ld * 0.5f, 0.0f, 1.0f); else if (tgt == 2u) bend += lw * ld * 12.0f; else if (tgt == 3u) trem = 1.0f - ld * (0.5f - 0.5f * lw);
     t->md += (lw * ld - t->md) * 0.45f; lfo_to(tgt, t->md, &move, &dirt, &crush, &body, &nz, &echo, &space);
+    x = lfo_two(t, m, n, &rn);
+    if (lf2[m][1]) {
+        uint32_t q = lf2[m][3];
+        if (!q) tone = fm_clampf(tone + x * 0.5f, 0.0f, 1.0f); else if (q == 1u) shape = fm_clampf(shape + x * 0.5f, 0.0f, 1.0f); else if (q == 2u) bend += x * 12.0f; else if (q == 3u) trem *= 1.0f - 0.5f * ((float)lf2[m][1] / 127.0f - x);
+        t->md2 += (x - t->md2) * 0.45f; lfo_to(q, t->md2, &move, &dirt, &crush, &body, &nz, &echo, &space);
+    }
     f = fm_exp2f(((float)t->v[0].note - 36.0f + bend) * (1.0f / 12.0f));
     td = mc == M_KICK ? 0.05f + dec * 0.22f : mc == M_TOM ? 0.04f + dec * 0.4f : mc == M_PERC ? 0.012f + dec * 0.16f : mc == M_SNARE ? 0.045f + dec * 0.08f : 0.02f;
     tn = mc == M_TOM ? 0.02f + dec * 0.14f : mc == M_PERC ? 0.004f : mc == M_SNARE ? 0.03f + dec * 0.2f : mc == M_CLAP ? 0.025f + dec * 0.22f * (0.4f + move) : mc == M_OPEN ? (0.03f + dec * 0.42f) * (1.0f + move) : mc == M_CRASH ? 0.12f + dec * 1.3f : (0.008f + dec * 0.18f) * (1.0f + move * 4.0f * (t->acc > 0.8f ? t->acc : 0.0f));
@@ -1165,10 +1251,14 @@ static void drum_run(uint32_t m, uint32_t n, work_t *wk_)
     a = 1.0f / (1.0f + secs(p[PG_ENV][0]) * 0.2f * SR);
     if (p[PG_ENV][0] && t->dt * a < 1.0f) { y = t->dt * a; for (j = 0; j < n; j++) { y += a; if (y < 1.0f) X[j] *= y; } }
     t->dt += (float)n;
-    if (more2[m][M2_DRIVE] || tgt == LT_DRIVE) overdrive(X, n, lfo_on(t, m, LT_DRIVE, (float)more2[m][M2_DRIVE]) / 127.0f);
+    if (more2[m][M2_DRIVE] || lfo_at(m, LT_DRIVE)) overdrive(X, n, lfo_on(t, m, LT_DRIVE, (float)more2[m][M2_DRIVE]) / 127.0f);
     if (flt_on(m)) { x = fm_maxf(de, ne) * (p[PG_ENV][0] ? fm_minf(1.0f, t->dt * a) : 1.0f); flt_run(t, m, X, 0, n, x); } else t->fq = (float)flt[m][0];
-    if (more[m][MO_CUT] || tgt == LT_CUT) lowcut(X, n, t->hc[0], cut_c(lfo_on(t, m, LT_CUT, (float)more[m][MO_CUT])));
+    if (more[m][MO_CUT] || lfo_at(m, LT_CUT)) lowcut(X, n, t->hc[0], cut_c(lfo_on(t, m, LT_CUT, (float)more[m][MO_CUT])));
     lv *= punch(t, m, n);
+    t->lfo += (float)n / (step_samples() * 4.0f); if (t->lfo >= 1.0f) t->lfo -= 1.0f;
+    if (fx2_on(m)) fx2_run(t, m, X, 0, n);
+    x = lfo_on(t, m, LT_PUMP, (float)p[PG_FX][3]) / 127.0f;
+    if (x > 0.0f && mc != M_KICK) { y = step_samples() * 4.0f; y = kick_t < 4.0f * y ? kick_t / y : playing ? (float)beat_samples / y : 1.0f; y = y >= 0.75f ? 0.0f : 1.0f - y / 0.75f; lv *= 1.0f - x * y * y * 0.8f; }      /* the drums breathe with the kick too */
     {
         float am = t->amp, gn = trem * (0.25f + 0.75f * t->acc) * DG[mc - M_KICK] / (1.0f + dirt * 0.7f), pl, pr, dpl, dpr, sends = echo + space;
         pan_to(t, m, n, &pl, &pr, &dpl, &dpr);
@@ -1183,7 +1273,7 @@ static void drum_run(uint32_t m, uint32_t n, work_t *wk_)
             x = x < 0.0f ? -x : x; if (x > sum) sum = x;
         }
         t->amp = am;
-        if (more2[m][M2_WIDTH] || tgt == LT_WIDTH) { am *= gn; widen(X, X, wk_->A, n, m, t, lfo_on(t, m, LT_WIDTH, (float)more2[m][M2_WIDTH]) / 127.0f); for (j = 0; j < n; j++) { x = wk_->A[j] * am; wk_->bus[j][0] += x * pl; wk_->bus[j][1] -= x * pr; } }
+        if (more2[m][M2_WIDTH] || lfo_at(m, LT_WIDTH)) { am *= gn; widen(X, X, wk_->A, n, m, t, lfo_on(t, m, LT_WIDTH, (float)more2[m][M2_WIDTH]) / 127.0f); for (j = 0; j < n; j++) { x = wk_->A[j] * am; wk_->bus[j][0] += x * pl; wk_->bus[j][1] -= x * pr; } }
     }
     t->level += (sum - t->level) * (sum > t->level ? 0.7f : 0.03f);
 }
@@ -1194,11 +1284,12 @@ static struct { uint8_t t[2][NT], n[2]; uint32_t frames; } plan;
 static uint32_t cost(uint32_t m)
 {
     static const uint8_t K[NMACH] = {30, 24, 25, 24, 26, 28, 0, 34, 44, 0, 0, 24, 18, 20, 16, 20, 18, 18, 20, 20, 16, 34};       /* (in the order of the machines) */       /* about: the host's count of each, over ten */
-    uint32_t i, a = 0, mc = MACH(m);
-    if (drum(m)) return tk[m].pluck || (tk[m].dt >= 0.0f && (tk[m].denv >= 0.0003f || tk[m].nenv >= 0.0003f)) ? K[mc] : 1u;
+    uint32_t i, a = 0, x = 0, mc = MACH(m);
+    if (fx2_on(m)) x = 14u;
+    if (drum(m)) return tk[m].pluck || (tk[m].dt >= 0.0f && (tk[m].denv >= 0.0003f || tk[m].nenv >= 0.0003f)) ? K[mc] + x : 1u;
     for (i = 0; i < NV; i++) a += tk[m].v[i].gate || tk[m].v[i].amp > 0.0f;
     if (!a || (g.mute[m] && tk[m].amp < 0.0005f)) return 1u;
-    return K[mc] ? K[mc] : mc == M_HYPER ? 22u + a * 15u : mc == M_COLD ? 24u + a * 6u : 22u + a * 7u;
+    return x + (K[mc] ? K[mc] : mc == M_HYPER ? 22u + a * 15u : mc == M_COLD ? 24u + a * 6u : 22u + a * 7u);
 }
 static void share(uint32_t cores)
 {
@@ -1248,7 +1339,7 @@ static void chunk(int32_t *lr, uint32_t n, float gain)
     uint32_t m, j, k, two = plat_cpu2_on() != 0, dt = (uint32_t)clamp((int32_t)(step_samples() * E_STEPS[gx[GX_ECHO] % NECHO]), 64, (int32_t)DL - 2);
     float (*bus)[2] = wk[0].bus; float *es = wk[0].es, *rs = wk[0].rs;
     clock_run((float)n);
-    for (m = 0; m < NT; m++) { if (MACH(m) == M_KICK && tk[m].pluck && !g.mute[m]) kick_t = 0.0f; fb += g.p[m][PG_FX][0] * g.p[m][PG_FX][1] / 127.0f * 0.88f; w += g.p[m][PG_FX][0]; }
+    for (m = 0; m < NT; m++) { if (MACH(m) == M_KICK && tk[m].pluck && !g.mute[m]) kick_t = 0.0f; fb += (float)g.p[m][PG_FX][0] * lfo_on(&tk[m], m, LT_REP, (float)g.p[m][PG_FX][1]) / 127.0f * 0.88f; w += g.p[m][PG_FX][0]; }
     fb /= w;                                 /* one echo for all: its repeats as the tracks that feed it ask */
     plan.frames = n; { static uint32_t left, had = 9u; if (!left || had != two) { share(two ? 2u : 1u); left = 8u; had = two; } left--; }
     if (two && plan.n[1]) {
@@ -1375,7 +1466,7 @@ static void preset_load(uint32_t t, uint32_t n)
     uint32_t m = MACH(t);
     undo_snd = 0;
     g.preset[t] = (uint8_t)n; memcpy(g.p[t][PG_SOUND], PRESET[m][n][0], 4u); memcpy(g.p[t][PG_ENV], PRESET[m][n][1], 4u); memcpy(g.p[t][PG_FX], PRESET[m][n][2], 4u);
-    memcpy(g.p[t][PG_EDIT], PRESET[m][n][3], 4u); memcpy(g.p[t][PG_LFO], PRESET[m][n][4], 4u); more_init(more[t]); more2_init(more2[t]); flt_zone(flt[t], m);
+    memcpy(g.p[t][PG_EDIT], PRESET[m][n][3], 4u); memcpy(g.p[t][PG_LFO], PRESET[m][n][4], 4u); more_init(more[t]); more2_init(more2[t]); flt_zone(flt[t], m); fx2_init(fx2[t]); lf2_init(lf2[t]);
 }
 static void flat(uint32_t t)
 {
@@ -1389,10 +1480,10 @@ static void mach_set(uint32_t t, uint32_t m)
     int32_t d = (CFG[o].bass - CFG[m].bass) * 24;
     if (o == m) return;
     unsaved = 1; undo_snd = 0;
-    memcpy(mem_of(o), g.p[t], sizeof g.mem[0]); *have_of(o) = (uint8_t)(g.preset[t] + 1u); memcpy(morem[o], more[t], 4u); memcpy(morem2[o], more2[t], 4u); memcpy(fltm[o], flt[t], 4u);
+    memcpy(mem_of(o), g.p[t], sizeof g.mem[0]); *have_of(o) = (uint8_t)(g.preset[t] + 1u); memcpy(morem[o], more[t], 4u); memcpy(morem2[o], more2[t], 4u); memcpy(fltm[o], flt[t], 4u); memcpy(fx2m[o], fx2[t], 4u); memcpy(lf2m[o], lf2[t], 4u);
     seq_release(t);
     g.mach[t] = (uint8_t)m;
-    if (*have_of(m)) { memcpy(g.p[t], mem_of(m), sizeof g.mem[0]); g.preset[t] = (uint8_t)(*have_of(m) - 1u); memcpy(more[t], morem[m], 4u); memcpy(more2[t], morem2[m], 4u); memcpy(flt[t], fltm[m], 4u); }
+    if (*have_of(m)) { memcpy(g.p[t], mem_of(m), sizeof g.mem[0]); g.preset[t] = (uint8_t)(*have_of(m) - 1u); memcpy(more[t], morem[m], 4u); memcpy(more2[t], morem2[m], 4u); memcpy(flt[t], fltm[m], 4u); memcpy(fx2[t], fx2m[m], 4u); memcpy(lf2[t], lf2m[m], 4u); }
     else { flat(t); preset_load(t, 0); }
     if (d) { for (pt = 0; pt < NPAT; pt++) for (i = 0; i < NS; i++) for (k = 0; k < 4u; k++) if (sq[pt][t][i].note[k] >= 0) sq[pt][t][i].note[k] = (int8_t)clamp(sq[pt][t][i].note[k] + d, 0, 120);
         for (i = 0; i < NS; i++) for (k = 0; k < 4u; k++) if (base[t][i].note[k] >= 0) base[t][i].note[k] = (int8_t)clamp(base[t][i].note[k] + d, 0, 120); }
@@ -1424,7 +1515,8 @@ static void song_defaults(void)
     uint32_t t, m, s;
     memset(&g, 0, sizeof g); memset(have2, 0, sizeof have2); memset(pan, 64, sizeof pan); for (t = 0; t < NT; t++) arpx_init(t);
     t = gx[GX_CLICK]; gx_init(); gx[GX_CLICK] = (uint8_t)t;
-    for (t = 0; t < NMACH; t++) { more_init(morem[t]); more2_init(morem2[t]); flt_zone(fltm[t], t); }
+    for (t = 0; t < NMACH; t++) { more_init(morem[t]); more2_init(morem2[t]); flt_zone(fltm[t], t); fx2_init(fx2m[t]); lf2_init(lf2m[t]); }
+    for (t = 0; t < NT; t++) { fx2_init(fx2[t]); lf2_init(lf2[t]); }
     g.magic = MAGIC; g.bpm = 140; g.root = 9; txt(g.name, "VITXLIE");
     for (m = 0; m < NT; m++) {
         g.mach[m] = MM[m]; preset_load(m, 0); flat(m); g.level[m] = LV[m]; g.vary[m] = 64;
@@ -1458,8 +1550,9 @@ static void song_defaults(void)
 #define NPROJ 8
 #define SLOT0 0x9A000u
 #define SLOTB 0x8000u
-typedef struct { song_t g; uint16_t on[NT]; uint8_t pan[NT], arpx[NT][4], more[NT][4], morem[NMEM][4], more2[NT][4], morem2[NMEM][4], gx[NGX], mem2[NM17 - NMEM][NPP][4], have2[NM17 - NMEM], morex[NM17 - NMEM][4], morex2[NM17 - NMEM][4], flt[NT][4], fltm[NM17][4], memx[NMX][NPP][4], havex[NMX], morexx[NMX][4], morex2x[NMX][4], fltx[NMX][4]; } head_t;         /* on: pattern shown's first 16 steps, a bit each, for the list */
+typedef struct { song_t g; uint16_t on[NT]; uint8_t pan[NT], arpx[NT][4], more[NT][4], morem[NMEM][4], more2[NT][4], morem2[NMEM][4], gx[NGX], mem2[NM17 - NMEM][NPP][4], have2[NM17 - NMEM], morex[NM17 - NMEM][4], morex2[NM17 - NMEM][4], flt[NT][4], fltm[NM17][4], memx[NMX][NPP][4], havex[NMX], morexx[NMX][4], morex2x[NMX][4], fltx[NMX][4], tag, fx2[NT][4], fx2m[NMACH][4], lf2[NT][4], lf2m[NMACH][4]; } head_t;         /* on: pattern shown's first 16 steps, a bit each, for the list */
 _Static_assert(sizeof(head_t) <= 0x800, "a project's head");
+#define TAG26 0xA6u                          /* tag: what comes after it was written (it was not, before the second row and the second LFO) */
 #define ROOM_STEPS (SLOTB - 0x800u)
 /* the shape of a project while there were eight tracks */
 typedef struct { uint32_t magic; uint8_t p[8][NPP][4], preset[8], level[8], mute[8], vary[8], len[NPAT][8], mach[8], mem[NMEM][NPP][4], have[NMEM], root, scale, chord, snap; char name[9]; uint8_t trk, bpm, swing, chan, pat; int8_t shift; uint8_t rsv[2]; } song8_t;
@@ -1563,11 +1656,13 @@ static int proj_save(uint32_t i)
     if (proj_erase(i) || !steps_put(at, (int)lean)) return -1;
     head_buf.g = g;
     for (t = 0; t < NT; t++) { head_buf.on[t] = 0; for (s = 0; s < 16u; s++) if (s < g.len[g.pat][t] && stp(t, s)->on) head_buf.on[t] |= (uint16_t)(1u << s); }
+    head_buf.tag = TAG26; memcpy(head_buf.fx2, fx2, sizeof fx2); memcpy(head_buf.fx2m, fx2m, sizeof fx2m); memcpy(head_buf.lf2, lf2, sizeof lf2); memcpy(head_buf.lf2m, lf2m, sizeof lf2m);
     memcpy(head_buf.gx, gx, sizeof gx); memcpy(head_buf.flt, flt, sizeof flt); memcpy(head_buf.fltm, fltm, sizeof head_buf.fltm); memcpy(head_buf.memx, mem2[NM17 - NMEM], sizeof head_buf.memx); memcpy(head_buf.havex, have2 + (NM17 - NMEM), sizeof head_buf.havex); memcpy(head_buf.morexx, morem[NM17], sizeof head_buf.morexx); memcpy(head_buf.morex2x, morem2[NM17], sizeof head_buf.morex2x); memcpy(head_buf.fltx, fltm[NM17], sizeof head_buf.fltx); memcpy(head_buf.pan, pan, sizeof pan); memcpy(head_buf.arpx, arpx, sizeof arpx); memcpy(head_buf.more, more, sizeof more); memcpy(head_buf.morem, morem, sizeof head_buf.morem); memcpy(head_buf.more2, more2, sizeof more2); memcpy(head_buf.morem2, morem2, sizeof head_buf.morem2); memcpy(head_buf.mem2, mem2, sizeof head_buf.mem2); memcpy(head_buf.have2, have2, sizeof head_buf.have2); memcpy(head_buf.morex, morem[NMEM], sizeof head_buf.morex); memcpy(head_buf.morex2, morem2[NMEM], sizeof head_buf.morex2);
     if (plat_data_write(SLOT0 + i * SLOTB, &head_buf, sizeof head_buf)) return -1;
     slot = (int8_t)i; unsaved = 0; slot_keep();
     return 0;
 }
+static int small4(const uint8_t *q) { return (q[0] | q[1] | q[2] | q[3]) < 128u; }
 static int proj_load(uint32_t i)
 {
     const head_t *h = proj(i); const uint8_t *b = (const uint8_t *)plat_data(SLOT0 + i * SLOTB); uint32_t t, s, pt, old;
@@ -1578,6 +1673,10 @@ static int proj_load(uint32_t i)
     for (t = 0; t < NT; t++) { pan[t] = h->pan[t] > 127u ? 64u : h->pan[t]; if (g.preset[t] >= NPRE) g.preset[t] = 0; if (h->arpx[t][0] < NLEN) memcpy(arpx[t], h->arpx[t], 4u); else arpx_init(t); more_from(more[t], h->more[t]); more2_from(more2[t], h->more2[t]); }
     gx_init(); if (h->gx[GX_FILTER] < 128u && h->gx[GX_ECHO] < NECHO) memcpy(gx, h->gx, sizeof gx);
     for (t = 0; t < NT; t++) flt_from(flt[t], h->flt[t]);
+    for (t = 0; t < NMACH; t++) {
+        if (t < NT) { fx2_init(fx2[t]); lf2_init(lf2[t]); if (h->tag == TAG26) { if (small4(h->fx2[t])) memcpy(fx2[t], h->fx2[t], 4u); if (small4(h->lf2[t]) && h->lf2[t][3] < NLT) memcpy(lf2[t], h->lf2[t], 4u); } }
+        fx2_init(fx2m[t]); lf2_init(lf2m[t]); if (h->tag == TAG26) { if (small4(h->fx2m[t])) memcpy(fx2m[t], h->fx2m[t], 4u); if (small4(h->lf2m[t]) && h->lf2m[t][3] < NLT) memcpy(lf2m[t], h->lf2m[t], 4u); }
+    }
     for (t = 0; t < NMACH; t++) flt_from(fltm[t], t < NM17 ? h->fltm[t] : h->fltx[t - NM17]);
     for (t = 0; t < NMEM; t++) { more_from(morem[t], h->morem[t]); more2_from(morem2[t], h->morem2[t]); }
     for (t = NMEM; t < NMACH; t++) {
@@ -1831,15 +1930,15 @@ static void song_groove(void)
 }
 /* HOME held, or GLO and HOME: every knob of HOME somewhere else, on this machine or on all. In tune, and with what each one is for
  * left alone: the envelopes, the filter, the effects, TUNE and LOWCUT stay. GLO and SEL puts back what was there */
-enum { NEW_SOUND, NEW_FX, NEW_ENV, NEW_LFO, NEW_KEY, NEW_FILT };
+enum { NEW_SOUND, NEW_FX, NEW_ENV, NEW_LFO, NEW_KEY, NEW_FILT, NEW_FX2, NEW_LFO2 };
 static uint8_t undo_what;                    /* which of those it was */
-static struct { uint8_t p[NT][NPP][4], more[NT][4], more2[NT][4], flt[NT][4], key[4]; } was_snd;
+static struct { uint8_t p[NT][NPP][4], more[NT][4], more2[NT][4], flt[NT][4], fx2[NT][4], lf2[NT][4], key[4]; } was_snd;
 static void swap4(uint8_t *a, uint8_t *b) { uint32_t i; for (i = 0; i < 4u; i++) { uint8_t w = a[i]; a[i] = b[i]; b[i] = w; } }
 static void snd_mark(uint32_t only, uint32_t what, int keep)      /* what is there now, to come back to. keep: it goes on from the last one, and what comes back is what was before them all */
 {
     unsaved = 1;
     if (keep && undo_snd == 1u + only && undo_what == what) return;
-    memcpy(was_snd.p, g.p, sizeof was_snd.p); memcpy(was_snd.more, more, sizeof more); memcpy(was_snd.more2, more2, sizeof more2); memcpy(was_snd.flt, flt, sizeof flt);
+    memcpy(was_snd.p, g.p, sizeof was_snd.p); memcpy(was_snd.more, more, sizeof more); memcpy(was_snd.more2, more2, sizeof more2); memcpy(was_snd.flt, flt, sizeof flt); memcpy(was_snd.fx2, fx2, sizeof fx2); memcpy(was_snd.lf2, lf2, sizeof lf2);
     was_snd.key[0] = g.root; was_snd.key[1] = g.scale; was_snd.key[2] = g.chord; was_snd.key[3] = g.snap;
     undo_snd = (uint8_t)(1u + only); undo_what = (uint8_t)what;
 }
@@ -1875,7 +1974,10 @@ static void snd_swap(void)
     for (t = 0; t < NT; t++) if (undo_snd == NT + 1u || undo_snd == t + 1u) switch (undo_what) {
         case NEW_SOUND: swap4(g.p[t][0], was_snd.p[t][0]); swap4(g.p[t][1], was_snd.p[t][1]); swap4(more[t], was_snd.more[t]); swap4(more2[t], was_snd.more2[t]); break;
         case NEW_FILT: swap4(flt[t], was_snd.flt[t]); break;
-        default: { uint32_t pg = undo_what == NEW_FX ? PG_FX : undo_what == NEW_ENV ? PG_ENV : PG_LFO; swap4(g.p[t][pg], was_snd.p[t][pg]); } }
+        case NEW_FX2: swap4(fx2[t], was_snd.fx2[t]); break;
+        case NEW_LFO2: swap4(lf2[t], was_snd.lf2[t]); break;
+        case NEW_FX: swap4(g.p[t][PG_FX], was_snd.p[t][PG_FX]); swap4(fx2[t], was_snd.fx2[t]); break;
+        default: { uint32_t pg = undo_what == NEW_ENV ? PG_ENV : PG_LFO; swap4(g.p[t][pg], was_snd.p[t][pg]); } }
 }
 /* how loud a sound comes out, before it is heard (the logarithm of it, up to a constant that is each machine's own): fitted on
  * nine hundred sounds of each, so that a new one can be as loud as the preset it leaves */
@@ -1910,13 +2012,19 @@ static void snd_random(uint32_t only)        /* NT: all of them; else that track
 /* FX, ENV, LFO or SEL held; with GLO, on all the machines: that window's four knobs, thrown anew. Each throw is a known manner
  * (dub, hall, slap; pluck, gate, pad...) taken loosely, and within what the machine is for: a kick stays a kick */
 static uint32_t ran(uint32_t a, uint32_t b) { return a + ri(b - a + 1u); }
-static void new_fx(uint32_t t)               /* the echo, how often it repeats, the room, the pump */
+static void new_fx(uint32_t t)               /* the echo, how often it repeats, the room, the pump. Of the delay and the room, one at least is well there */
 {
-    static const uint8_t F[5][6] = {{0, 10, 20, 50, 4, 18}, {44, 90, 60, 110, 12, 44}, {6, 26, 30, 60, 64, 116}, {30, 60, 0, 24, 8, 26}, {38, 74, 70, 112, 54, 98}};      /* dry, dub, hall, slap, wash */
-    uint8_t *p = g.p[t][PG_FX]; const uint8_t *f = F[ri(5)]; uint32_t d = drum(t), k = d ? 5u : 8u;
-    if (MACH(t) == M_KICK) { p[0] = (uint8_t)(maybe(0.3f) ? ran(6, 22) : 0u); p[1] = (uint8_t)ran(20, 70); p[2] = (uint8_t)(maybe(0.4f) ? ran(4, 22) : 0u); p[3] = 0; return; }
-    if (bass(t)) { p[0] = (uint8_t)(maybe(0.5f) ? ran(6, 30) : 0u); p[1] = (uint8_t)ran(20, 80); p[2] = (uint8_t)(maybe(0.4f) ? ran(4, 24) : 0u); p[3] = (uint8_t)ran(24, 104); return; }
-    p[0] = (uint8_t)(ran(f[0], f[1]) * k / 8u); p[1] = (uint8_t)ran(f[2], f[3]); p[2] = (uint8_t)(ran(f[4], f[5]) * k / 8u); p[3] = (uint8_t)(maybe(d ? 0.3f : 0.6f) ? ran(30, 110) : 0u);
+    static const uint8_t F[5][6] = {{54, 110, 60, 112, 20, 64}, {10, 44, 30, 74, 76, 126}, {44, 88, 8, 40, 24, 70}, {50, 96, 70, 112, 66, 116}, {24, 66, 50, 100, 50, 104}};      /* dub, hall, slap, wash, deep */
+    uint8_t *p = g.p[t][PG_FX]; const uint8_t *f = F[ri(5)];
+    if (MACH(t) == M_KICK) { p[0] = (uint8_t)(maybe(0.55f) ? ran(12, 48) : 0u); p[1] = (uint8_t)ran(10, 90); p[2] = (uint8_t)(maybe(0.65f) ? ran(12, 54) : 0u); p[3] = 0; return; }
+    if (!drum(t) && bass(t)) { p[0] = (uint8_t)(maybe(0.75f) ? ran(16, 66) : 0u); p[1] = (uint8_t)ran(20, 100); p[2] = (uint8_t)(maybe(0.7f) ? ran(14, 60) : 0u); p[3] = (uint8_t)ran(20, 108); return; }
+    p[0] = (uint8_t)ran(f[0], f[1]); p[1] = (uint8_t)ran(f[2], f[3]); p[2] = (uint8_t)ran(f[4], f[5]); p[3] = (uint8_t)(!drum(t) ? maybe(0.6f) ? ran(30, 112) : 0u : (MACH(t) == M_HAT || MACH(t) == M_OPEN) && maybe(0.4f) ? ran(24, 80) : 0u);
+}
+static void new_fx2(uint32_t t, uint32_t n)  /* n of the second row, the others off */
+{
+    uint8_t *q = fx2[t]; uint32_t k, lo = !drum(t) && bass(t), hi = lo ? 70u : 104u;
+    fx2_init(q); if (MACH(t) == M_KICK) { if (n) q[F2_RING] = (uint8_t)(maybe(0.4f) ? ran(4, 26) : 0u); if (n && !q[F2_RING]) q[F2_FLANG] = (uint8_t)ran(12, 44); return; }
+    while (n--) { k = ri(4); q[k] = (uint8_t)(k == F2_RING ? ran(8, lo ? 40u : 90u) : ran(26, k == F2_GATE && drum(t) ? 62u : hi)); }
 }
 static float env_loud(const uint8_t *q)      /* what an envelope lets through of a short note */
 {
@@ -1951,12 +2059,12 @@ static void new_filt(uint32_t t)
     else if (w < 78u) { q[2] = FL_BP; q[0] = (uint8_t)ran(50, 74); q[3] = (uint8_t)ran(56, 80); }
     else { q[2] = FL_HP; q[0] = (uint8_t)ran(14, 46); q[3] = (uint8_t)ran(56, 72); }
 }
-static void new_lfo(uint32_t t)
+static void new_lfo(uint32_t t, uint8_t *p)
 {
-    static const uint8_t K[3] = {LT_TONE, LT_DECAY, LT_DRIVE}, D[9] = {LT_TONE, LT_SHAPE, LT_MOVE, LT_DECAY, LT_PAN, LT_FREQ, LT_LEVEL, LT_ECHO, LT_SPACE}, B[6] = {LT_TONE, LT_SHAPE, LT_MOVE, LT_DIRT, LT_FREQ, LT_RESO},
-        S[11] = {LT_TONE, LT_SHAPE, LT_MOVE, LT_FREQ, LT_PAN, LT_RESO, LT_WIDTH, LT_ECHO, LT_SPACE, LT_LEVEL, LT_PITCH};
-    uint8_t *p = g.p[t][PG_LFO]; uint32_t k = MACH(t) == M_KICK, o = p[3], n;
-    for (n = 0; n < 4u; n++) { p[3] = k ? K[ri(3)] : drum(t) ? D[ri(9)] : bass(t) ? B[ri(6)] : S[ri(11)]; if (p[3] != o) break; }      /* (somewhere it was not, if it can) */
+    static const uint8_t K[3] = {LT_TONE, LT_DECAY, LT_DRIVE}, D[13] = {LT_TONE, LT_SHAPE, LT_MOVE, LT_DECAY, LT_PAN, LT_FREQ, LT_LEVEL, LT_ECHO, LT_SPACE, LT_REP, LT_PHASE, LT_FLANG, LT_RING}, B[8] = {LT_TONE, LT_SHAPE, LT_MOVE, LT_DIRT, LT_FREQ, LT_RESO, LT_PHASE, LT_FLANG},
+        S[17] = {LT_TONE, LT_SHAPE, LT_MOVE, LT_FREQ, LT_PAN, LT_RESO, LT_WIDTH, LT_ECHO, LT_SPACE, LT_LEVEL, LT_PITCH, LT_REP, LT_PUMP, LT_GATE, LT_PHASE, LT_FLANG, LT_RING};
+    uint32_t k = MACH(t) == M_KICK, o = p[3], n, x = p == lf2[t] ? g.p[t][PG_LFO][3] : lf2[t][1] ? lf2[t][3] : 255u;      /* (nor where the other one is) */
+    for (n = 0; n < 4u; n++) { p[3] = k ? K[ri(3)] : drum(t) ? D[ri(13)] : bass(t) ? B[ri(8)] : S[ri(17)]; if (p[3] != o && p[3] != x) break; }      /* (somewhere it was not, if it can) */
     p[0] = (uint8_t)ran(1, 7); p[2] = (uint8_t)ri(4); p[1] = (uint8_t)(k ? ran(12, 44) : ran(28, drum(t) ? 84u : 108u));
     if (p[3] == LT_PITCH) p[1] = (uint8_t)ran(2, 7);
     if (p[3] == LT_LEVEL) { p[0] = (uint8_t)ran(4, 7); p[1] = (uint8_t)ran(30, 80); }
@@ -1972,7 +2080,7 @@ static void new_what(uint32_t what, uint32_t only, int keep)
     snd_mark(what == NEW_KEY ? NT : only, what, keep);
     if (what == NEW_KEY) new_key();
     else if (what == NEW_SOUND) snd_random(only);
-    else for (t = 0; t < NT; t++) if (only >= NT || t == only) { if (what == NEW_FX) new_fx(t); else if (what == NEW_ENV) new_env(t); else if (what == NEW_FILT) new_filt(t); else new_lfo(t); }
+    else for (t = 0; t < NT; t++) if (only >= NT || t == only) { if (what == NEW_FX) { new_fx(t); new_fx2(t, maybe(only < NT ? 0.6f : 0.3f)); } else if (what == NEW_FX2) new_fx2(t, 1u + maybe(0.4f)); else if (what == NEW_LFO2) new_lfo(t, lf2[t]); else if (what == NEW_ENV) new_env(t); else if (what == NEW_FILT) new_filt(t); else new_lfo(t, g.p[t][PG_LFO]); }
 }
 static void song_undo(void)                  /* GLO and SEL: as it was before the last of those; again, back to it */
 {
@@ -2532,13 +2640,66 @@ static void pic_env(uint16_t c)
       if (fh > 60) { cv_rect(181, y + r + 3, 8, 2, shade(c, 0.6f)); cv_rect(221, y + r + 3, 8, 2, shade(c, 0.6f)); cv_rect(224, y + r, 2, 8, shade(c, 0.6f)); } }
     if (f < 0.4f) for (k = 0; k < 4; k++) big(6 + k * 58, 184, FN[k], 2, shade(c, 0.6f));
 }
-static void pic_fx(uint16_t c)               /* the note, its echoes, the space under them, the pump over them */
+#define FXN 18                                /* a drawing is 18 x 18 blocks of 3 */
+static uint32_t fx_cell(uint32_t kind, int32_t x, int32_t y, float v, float ph, float hit)      /* 0 nothing, 1 its shape, 2 lit, 3 white. ph turns; hit: how lately it was struck, 1..0 */
 {
-    const uint8_t *p = g.p[g.trk][PG_FX];
-    float e = 1.0f;
-    int32_t i, h, pd;
-    for (i = 0; i < 60; i++) { h = (int32_t)((float)p[2] / 127.0f * 70.0f * fm_expf(-(float)i / 26.0f)); cv_rect(i * 4, 190 - h, 3, h, shade(c, 0.2f)); }
-    for (i = 0; i < 8; i++) { h = 4 + (int32_t)(e * 132.0f); pd = (int32_t)(p[3] / 127.0f * (float)(i & 1 ? 10 : 70) * e); cv_rect(4 + i * 30, 190 - h + pd, 14, h - pd, i ? shade(c, 0.25f + 0.6f * e) : c); e = i ? e * (0.1f + p[1] / 127.0f * 0.85f) : p[0] / 127.0f; }
+    float dx = (float)x - 8.5f, dy = (float)y - 8.5f, r, a; int32_t i, h;
+    switch (kind) {
+    case 0:                                  /* ECHO: the strike and those that follow, as many as it repeats */
+        if (x % 3 == 2) return 0;
+        i = x / 3; a = (float)i / 5.0f; h = (int32_t)(8.9f - 6.6f * a); if (y < 9 - h || y > 8 + h) return 0;
+        if ((float)i <= v * 5.0f + 0.01f || !i) return hit > 0.0f && (int32_t)((1.0f - hit) * 6.0f) == i ? 3u : 2u;
+        return y == 9 - h || y == 8 + h ? 1u : 0u;
+    case 1:                                  /* DELAY: rings leaving a centre, as far as it is heard */
+        r = fm_sqrtf(dx * dx + dy * dy); if (r > 8.9f) return 0; if (r >= 7.9f) return v > 0.93f ? 2u : 1u;
+        if (r < 1.0f) return v > 0.0f ? 3u : 1u;
+        a = r / 2.6f - ph; a -= fm_floorf(a); return a < 0.42f && r < 1.4f + 6.8f * v ? 2u : 0u;
+    case 2:                                  /* REVERB: a room, filling */
+        i = (x <= 11 && y >= 6 && (!x || x == 11 || y == 6 || y == 17)) || (x >= 6 && y <= 11 && (x == 6 || x == 17 || !y || y == 11)) || (x + y == 6) || (x + y == 17 && x > 11) || (x + y == 28) || (x + y == 17 && x < 6 + 0);
+        if (i) return 2u;
+        h = 17 - (int32_t)(v * 11.0f + 0.5f); if (v <= 0.0f) return 0;
+        if (x < 11 && x > 0 && y > 6 && y >= h) return y == h ? 3u : (x + y) & 1 ? 1u : 2u;
+        if (x > 11 && x + y < 28 && x + y > 17 && y >= h - (x - 11)) return (x + y) & 1 ? 1u : 0u;
+        return 0;
+    case 3:                                  /* PUMP: a press, down on each beat */
+        h = 1 + (int32_t)(v * (2.0f + 6.0f * hit));
+        if (y >= 15) return x > 0 && x < 17 ? 2u : 0u;
+        if (y == h || y == h + 1) return x > 1 && x < 16 ? v > 0.0f ? 3u : 2u : 0u;
+        if (y < h) return x == 8 || x == 9 ? 2u : 0u;
+        i = (y - h) * 12 / (15 - h) % 4; return x == 6 + i || x == 11 - i ? 1u : 0u;
+    case 4: {                                /* GATE: what is left of each sixteenth */
+        int32_t w = clamp(6 - (int32_t)(v * 5.2f), 1, 6), q = x % 6;
+        if (q < w) return y == 3 ? 2u : y > 3 && y < 15 ? (q == 0 && v > 0.0f) || (q == w - 1 && v > 0.0f) ? 2u : (int32_t)(ph * 0.5f * 3.0f) % 3 == x / 6 && hit > 0.0f ? 2u : (x + y) & 1 ? 1u : 0u : y == 15 ? 1u : 0u;
+        return y == 15 ? 2u : 0u; }
+    case 5:                                  /* PHASER: a wave and its other, coming apart */
+        a = (float)x / 18.0f + ph * 0.12f; i = (int32_t)(8.9f + 6.6f * fm_sin_turns(a + 1.0f)); h = (int32_t)(8.9f + 6.6f * fm_sin_turns(a + 1.0f + v * 0.5f));
+        return y == i || y == i + 1 ? 2u : v > 0.0f && (y == h || y == h + 1) ? 3u : y == 8 && !(x % 3) ? 1u : 0u;
+    case 6:                                  /* FLANGE: a comb that leans and closes up */
+        a = (float)x / 17.0f + dy * 0.035f * v * fm_sin_turns(ph * 0.12f + 1.0f); if (a < 0.0f || a > 1.0f) return 0;
+        a = (a * (1.0f - v * 0.75f) + a * a * v * 0.75f) * 5.0f + 0.22f; a -= fm_floorf(a); return a < 0.4f ? y < 1 || y > 16 ? 1u : 2u : 0u;
+    default:                                 /* RING: two rings, one into the other */
+        r = 4.3f - 2.9f * v; a = fm_sqrtf((dx + r) * (dx + r) + dy * dy); r = fm_sqrtf((dx - r) * (dx - r) + dy * dy);
+        if (a < 4.6f && r < 4.6f && a < 3.6f && r < 3.6f) return v > 0.0f ? (x + y) & 1 ? 3u : 0u : 0u;
+        return (a >= 3.6f && a < 4.6f) || (r >= 3.6f && r < 4.6f) ? 2u : 0u; }
+}
+static void pic_fx(uint16_t c)               /* both rows, four and four; the one the knobs are on is lit */
+{
+    uint32_t i, m = g.trk; int32_t x, y; char b[12];
+    float bt = step_samples() * 4.0f, beat = playing ? fm_clampf((float)beat_samples / bt, 0.0f, 1.0f) : 1.0f, hit = 1.0f - beat;
+    for (i = 0; i < 8u; i++) {
+        uint32_t row = i / 4u, k = i % 4u, on = row == (ui.page == PG_FX2), q = row ? fx2[m][k] : g.p[m][PG_FX][KP(PG_FX, k)], hot = on && ui.hot[k] > 0.05f; const char *n = K_NAME[row ? PG_FX2 : PG_FX][k];
+        int32_t ox = 5 + (int32_t)k * 59, oy = row ? 148 : 49; float v = (float)q / 127.0f, z = (on ? 1.0f : 0.42f) * (q ? 1.0f : 0.5f); uint16_t C[4];
+        if (oy + 90 < -cv_oy || oy > -cv_oy + 80) continue;      /* (the screen is drawn a band at a time) */
+        C[1] = shade(c, 0.4f * z); C[2] = shade(c, z); C[3] = on && q ? th_hi : shade(th_hi, 0.6f * z);
+        for (y = 0; y < FXN; y++) for (x = 0; x < FXN; x++) {      /* runs of the same, in one piece */
+            uint32_t w = fx_cell(i, x, y, v, q ? ui.t * (0.6f + ui.lev) : 0.0f, q ? hit * (ui.lev > 0.02f ? 1.0f : 0.3f) : 0.0f); int32_t x0 = x;
+            if (!w) continue;
+            while (x + 1 < FXN && fx_cell(i, x + 1, y, v, q ? ui.t * (0.6f + ui.lev) : 0.0f, q ? hit * (ui.lev > 0.02f ? 1.0f : 0.3f) : 0.0f) == w) x++;
+            cv_rect(ox + x0 * 3, oy + y * 3, (x - x0 + 1) * 3, 3, C[w]);
+        }
+        if (hot) { cv_rect(ox - 1, oy + 57, 56, 25, c); num((int32_t)q, b); big(ox + 27 - big_w(b, 4) / 2, oy + 60, b, 4, C_INK); }
+        else { big(ox + 27 - big_w(n, 2) / 2, oy + 60, n, 2, on ? c : shade(c, 0.45f)); cv_rect(ox + 2, oy + 75, 50, 4, shade(c, on ? 0.22f : 0.12f)); cv_rect(ox + 2, oy + 75, (int32_t)q * 50 / 127, 4, on ? c : shade(c, 0.45f)); }
+    }
 }
 static step_t *cur(void) { return stp(g.trk, (uint32_t)ui.sel); }
 #define RSET (ui.ring && ui.rset && IS_SEQ(ui.page))
@@ -2551,6 +2712,8 @@ static int32_t value(uint32_t k)                      /* what knob k holds on th
     if (ui.page == PG_SCALE) return k == 0 ? g.root * 127 / 11 : k == 1 ? g.scale * 127 / (NSCALE - 1) : k == 2 ? g.chord * 127 / 4 : g.snap * 127;
     if (ui.page == PG_MIX) return k == 0 ? (int32_t)m * 127 / (NT - 1) : k == 1 ? g.level[m] : k == 2 ? pan[m] : !g.mute[m] * 127;
     if (ui.page == PG_SAVE) return k == 0 ? ui.pslot * 127 / 7 : k == 1 ? ui.cursor * 127 / 7 : 64;
+    if (ui.page == PG_FX2) return fx2[m][k];
+    if (ui.page == PG_LFO2) return lf2[m][k] * 127 / PMAX[PG_LFO][k];
     if (ui.page == PG_FILT) return k == 2u ? flt[m][2] * 127 / (NFL - 1) : flt[m][k];
     if (IS_MORE(ui.page)) return ui.page == PG_MORE2 && !k ? (more[m][MO_TUNE] - 40) * 127 / 48 : *mo(m, ui.page, k);
     if (ui.page == PG_ARP2) return !k ? g.p[m][PG_ARP][2] * 127 / 3 : k == 1u ? arpx[m][1] * 127 : arpx[m][k];
@@ -2575,23 +2738,23 @@ static void note_text(int32_t n, char *b)
     while (*s) *b++ = *s++;
     num(n / 12 - 1, b);
 }
-static const char *lfo_name(uint32_t m, int brief)      /* (a drum has LOFI and BODY where a synth has RESO and SUB) */
+static const char *lfo_name(uint32_t m, uint32_t v, int brief)      /* (a drum has LOFI and BODY where a synth has RESO and SUB) */
 {
-    uint32_t v = g.p[m][PG_LFO][3] % NLT;
+    v %= NLT;
     if (drum(m) && (v == LT_RESO || v == LT_SUB)) return v == LT_RESO ? brief ? "LOF" : "LOFI" : brief ? "BOD" : "BODY";
     return brief ? L_DEST[v] : L_FULL[v];
 }
 static void value_text(uint32_t k, char *b)
 {
     const step_t *s = cur();
-    uint32_t v = ui.page < NPP ? g.p[g.trk][ui.page][k] : 0;
+    uint32_t v = ui.page < NPP ? g.p[g.trk][ui.page][k] : ui.page == PG_LFO2 ? lf2[g.trk][k] : 0;
     if (ui.page == PG_SCALE) { if (k == 0) { note_text(g.root + 12, b); b[txt_n(b) - 1u] = 0; } else txt(b, k == 1u ? SC_SHORT[g.scale] : k == 2u ? CH_NAME[g.chord] : g.snap ? "ON" : "OFF"); }
     else if (ui.page == PG_MIX) {
         int32_t q = (int32_t)pan[g.trk] - 64;
         if (k == 0) num((int32_t)g.trk + 1, b); else if (k == 1u) num(g.level[g.trk], b); else if (k == 3u) txt(b, g.mute[g.trk] ? "OFF" : "ON");
         else if (!q) txt(b, "MID"); else { b[0] = q < 0 ? 'L' : 'R'; num(q < 0 ? -q : q, b + 1); }
     } else if (ui.page == PG_SAVE) { if (k == 0) num(ui.pslot + 1, b); else if (k == 1u) num(ui.cursor + 1, b); else if (k == 2u) { b[0] = g.name[ui.cursor] > ' ' ? g.name[ui.cursor] : '-'; b[1] = 0; } else txt(b, "RND"); }
-    else if (ui.page == PG_LFO && k != 1u) txt(b, k == 0 ? L_RATE[v & 7u] : k == 2 ? L_WAVE[v & 3u] : lfo_name(g.trk, ui.hot[3] > 0.0f));
+    else if (IS_LFO(ui.page) && k != 1u) txt(b, k == 0 ? L_RATE[v & 7u] : k == 2 ? L_WAVE[v & 3u] : lfo_name(g.trk, v, ui.hot[3] > 0.0f));
     else if (ui.page == PG_FILT && k == 2u) txt(b, FL_NAME[flt[g.trk][2] % NFL]);
     else if (ui.page == PG_FILT && k == 3u) { int32_t q = (int32_t)flt[g.trk][3] - 64; if (q > 0) *b++ = '+'; num(q, b); }
     else if (ui.page == PG_ARP && k < 2u) txt(b, k ? A_RATE[v % NARATE] : A_MODE[v % NAMODE]);
@@ -2623,10 +2786,14 @@ static void value_text(uint32_t k, char *b)
 static float hash1(int32_t n) { uint32_t h = (uint32_t)n * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; return (float)(h & 0xFFFFu) / 65535.0f; }
 static void pic_lfo(uint16_t c)              /* two turns of the wave, and where it is */
 {
-    const uint8_t *p = g.p[g.trk][PG_LFO];
-    float d = 10.0f + p[1] / 127.0f * 58.0f, ph = tk[g.trk].lfo2;
+    const uint8_t *p = ui.page == PG_LFO ? g.p[g.trk][PG_LFO] : lf2[g.trk], *z = ui.page == PG_LFO ? lf2[g.trk] : g.p[g.trk][PG_LFO];
+    float d = 10.0f + p[1] / 127.0f * 58.0f, ph = ui.page == PG_LFO ? tk[g.trk].lfo2 : tk[g.trk].ph2;
     int32_t i, y, last = 118;
     cv_rect(0, 118, 240, 1, shade(C_UI, 0.4f));
+    if (z[1]) for (i = 0; i < 60; i++) {     /* the other one, behind */
+        float x = (float)i / 30.0f, f = x - fm_floorf(x), w = z[2] == 0u ? fm_sin_turns(f) : z[2] == 1u ? 1.0f - 2.0f * f : z[2] == 2u ? (f < 0.5f ? 1.0f : -1.0f) : hash1((int32_t)(x * 4.0f) + 11) * 2.0f - 1.0f;
+        cv_rect(i * 4, 118 - (int32_t)(w * (10.0f + z[1] / 127.0f * 58.0f)), 3, 3, shade(C_UI, 0.55f));
+    }
     for (i = 0; i < 60; i++) {
         float x = (float)i / 30.0f, f = x - fm_floorf(x), w = p[2] == 0u ? fm_sin_turns(f) : p[2] == 1u ? 1.0f - 2.0f * f : p[2] == 2u ? (f < 0.5f ? 1.0f : -1.0f) : hash1((int32_t)(x * 4.0f) + 5) * 2.0f - 1.0f;
         int32_t on = (int32_t)(ph * 30.0f) == i % 30;
@@ -2753,6 +2920,7 @@ static void strip(uint16_t c)                      /* the four knobs, along the 
     if (ui.ring && IS_SEQ(ui.page)) { if (ui.hot[0] + ui.hot[1] + ui.hot[2] + ui.hot[3] <= 0.0f) return; cv_rect(0, 200, 240, 40, C_BLACK); }       /* (on the ring, only while a knob turns) */
     uint32_t k;
     char b[12];
+    if (IS_FX(ui.page)) return;              /* (its names are under the drawings) */
     for (k = 0; k < 4u; k++) {
         int32_t x = 5 + (int32_t)k * 58, f = clamp(value(k), 0, 127) * 50 / 127, up = (int32_t)(ui.hot[k] * 30.0f);
         const char *n = knob_name(k);
@@ -2993,7 +3161,7 @@ static void draw_all(uint32_t now)
     uint16_t c = MC(g.trk);
     uint32_t k, on = now - ui.name_t < 700u;
     int32_t w;
-    char b[12];
+    char b[16];
     if (ui.intro) { intro_draw(now - ui.intro_t); return; }
     if (ui.btn >> B_GLO & 1u && !ui.glo_long && now - ui.glo_t > 220u) { pic_glo(now); return; }
     if (EDIT_ON(now)) { pic_trk(); return; }
@@ -3011,12 +3179,12 @@ static void draw_all(uint32_t now)
         }
         return;
     }
-    if (th_now[0] && (ui.page < NPP || ui.page == PG_FILT || ui.page == PG_ARP2 || IS_MORE(ui.page))) backdrop(c);
+    if (th_now[0] && ((ui.page < NPP && ui.page != PG_FX) || ui.page == PG_FILT || ui.page == PG_ARP2 || ui.page == PG_LFO2 || IS_MORE(ui.page))) backdrop(c);
     if (ui.page <= PG_EDIT || IS_MORE(ui.page)) pic_machine(c);
     else if (ui.page == PG_ENV) pic_env(c);
-    else if (ui.page == PG_FX) pic_fx(c);
+    else if (IS_FX(ui.page)) pic_fx(c);
     else if (ui.page == PG_FILT) pic_env(c);
-    else if (ui.page == PG_LFO) pic_lfo(c);
+    else if (IS_LFO(ui.page)) pic_lfo(c);
     else if (ui.page == PG_ARP || ui.page == PG_ARP2) pic_arp(c);
     else if (ui.page == PG_SCALE) pic_scale();
     else if (ui.page == PG_MIX) pic_mix();
@@ -3048,10 +3216,11 @@ static void draw_all(uint32_t now)
             }
         } else {
             static const char *const T[NPP] = {0, "HOME 3", "ENVELOPE", "LFO", "FX", "ARP"};
-            const char *s = ui.page == PG_ARP ? A_NAME[g.p[g.trk][PG_ARP][0] % NAMODE] : ui.page == PG_ARP2 ? "ARP 2" : ui.page == PG_FILT ? "FILTER" : ui.page == PG_MORE ? "HOME 2" : ui.page == PG_MORE2 ? "HOME 4" : ui.page == PG_MIX ? "MIXER" : ui.page == PG_SCALE ? SC_NAME[g.scale] : T[ui.page] ? T[ui.page] : P_NAME[MACH(g.trk)][g.preset[g.trk]];
-            if (ui.page == PG_LFO) {
-                if (!g.p[g.trk][PG_LFO][1] && (now / 700u & 1u)) s = "TURN DEPTH";       /* at nothing it moves nothing */
-                else { txt(b, "LFO "); txt(b + 4, lfo_name(g.trk, 0)); s = b; }
+            const char *s = ui.page == PG_FX2 ? "FX 2" : ui.page == PG_LFO2 ? "LFO 2" : ui.page == PG_ARP ? A_NAME[g.p[g.trk][PG_ARP][0] % NAMODE] : ui.page == PG_ARP2 ? "ARP 2" : ui.page == PG_FILT ? "FILTER" : ui.page == PG_MORE ? "HOME 2" : ui.page == PG_MORE2 ? "HOME 4" : ui.page == PG_MIX ? "MIXER" : ui.page == PG_SCALE ? SC_NAME[g.scale] : T[ui.page] ? T[ui.page] : P_NAME[MACH(g.trk)][g.preset[g.trk]];
+            if (IS_LFO(ui.page)) {
+                const uint8_t *p = ui.page == PG_LFO ? g.p[g.trk][PG_LFO] : lf2[g.trk]; uint32_t q = ui.page == PG_LFO ? 4u : 6u;
+                if (!p[1] && (now / 700u & 1u)) s = "TURN DEPTH";       /* at nothing it moves nothing */
+                else { txt(b, q == 4u ? "LFO " : "LFO 2 "); txt(b + q, lfo_name(g.trk, p[3], 0)); s = b; }
             }
             if (ui.page == PG_SOUND && ui.hint_h && now - ui.hint_h < 5000u) s = "HOLD GLO";       /* just after the start */
             big(212 - big_w(s, 2), 31, s, 2, shade(u, 0.85f));
@@ -3135,9 +3304,12 @@ static void turn(uint32_t k, int32_t d)
         if (!k) g.p[m][PG_ARP][2] = (uint8_t)clamp(g.p[m][PG_ARP][2] + (up ? 1 : -1), 0, 3);
         else if (k == 1u) { arpx[m][AX_HOLD] = (uint8_t)up; if (!up && !arp.down && arp.m == m) arp_stop(); }
         else arpx[m][k] = (uint8_t)clamp(arpx[m][k] + d * 2, 0, 127);
-    } else if (ui.page == PG_LFO && k == 3u) {       /* (a clap has no pitch, a clap and a hat no body: gone past) */
-        int32_t v = g.p[m][PG_LFO][3], q = up ? 1 : -1; v += q; if ((MACH(m) == M_CLAP && v == LT_PITCH) || ((MACH(m) == M_CLAP || MACH(m) == M_HAT || MACH(m) == M_OPEN || MACH(m) == M_CRASH) && v == LT_SUB)) v += q;
-        g.p[m][PG_LFO][3] = (uint8_t)clamp(v, 0, NLT - 1);
+    } else if (ui.page == PG_FX2) fx2[m][k] = (uint8_t)clamp(fx2[m][k] + d * 2, 0, 127);
+    else if (IS_LFO(ui.page) && (k == 3u || ui.page == PG_LFO2)) {      /* (a clap has no pitch, a clap and a hat no body: gone past) */
+        uint8_t *p = ui.page == PG_LFO2 ? lf2[m] : g.p[m][PG_LFO]; int32_t v = p[k], q = up ? 1 : -1;
+        if (k == 1u) v += d * 2; else v += q;
+        if (k == 3u && ((MACH(m) == M_CLAP && v == LT_PITCH) || ((MACH(m) == M_CLAP || MACH(m) == M_HAT || MACH(m) == M_OPEN || MACH(m) == M_CRASH) && v == LT_SUB))) v += q;
+        p[k] = (uint8_t)clamp(v, 0, PMAX[PG_LFO][k]);
     } else if (ui.page < NPP) g.p[m][ui.page][KP(ui.page, k)] = (uint8_t)clamp(g.p[m][ui.page][KP(ui.page, k)] + (PMAX[ui.page][k] < 30u ? (up ? 1 : -1) : d * 2), 0, PMAX[ui.page][k]);
     else if (IS_SEQ(ui.page)) {
         uint32_t q = sq_knob(k);
@@ -3220,7 +3392,7 @@ static void solo(uint32_t t)
     if (of < 0 || g.mute[of]) memcpy(was, g.mute, sizeof was);
     of = (int32_t)t; for (q = 0; q < NT; q++) g.mute[q] = (uint8_t)(!alone && q != t);
 }
-static const uint8_t HB[5] = {B_HOME, B_FX, B_ENV, B_LFO, B_SEL}, NEW_PG[6] = {PG_SOUND, PG_FX, PG_ENV, PG_LFO, PG_SCALE, PG_FILT};      /* in the order of NEW_ */
+static const uint8_t HB[5] = {B_HOME, B_FX, B_ENV, B_LFO, B_SEL}, NEW_PG[8] = {PG_SOUND, PG_FX, PG_ENV, PG_LFO, PG_SCALE, PG_FILT, PG_FX2, PG_LFO2};      /* in the order of NEW_ */
 static const char *const ALL_N[4] = {"NEW SOUNDS", "ALL FX", "ALL ENV", "ALL LFO"}, *const ONE_N[4] = {"NEW SOUND", "NEW FX", "NEW ENV", "NEW LFO"};
 static void pick(int32_t t)                  /* that machine, without leaving the window or touching what sounds */
 {
@@ -3302,13 +3474,13 @@ static void input(void)
     if (up >> B_HOME & 1u) { uint32_t w = ui.home_on; ui.home_on = 0; if (w == 1u) go(ui.page == PG_SOUND ? PG_MORE : ui.page == PG_MORE ? PG_EDIT : ui.page == PG_EDIT ? PG_MORE2 : PG_SOUND); }         /* the machine being played: all its knobs, four at a time */
     if (dn && ui.hb) ui.hb = 0;              /* (another button: it was not to be held) */
     for (i = 1; i < 5u; i++) if (dn >> HB[i] & 1u && (i < 4u || !IS_SEQ(ui.page))) {      /* FX, ENV, LFO, SEL: from elsewhere at once; on their own windows, what they do next waits for the release */
-        int own = ui.page == NEW_PG[i] || (i == NEW_ENV && ui.page == PG_FILT);
+        int own = ui.page == NEW_PG[i] || (i == NEW_ENV && ui.page == PG_FILT) || (i == NEW_FX && ui.page == PG_FX2) || (i == NEW_LFO && ui.page == PG_LFO2);
         ui.hb = (uint8_t)i; ui.hold_t = now; ui.hold_on = own ? 1 : 2; if (own) dn &= ~(1u << HB[i]);
     }
     if (ui.hb && btn >> HB[ui.hb] & 1u && now - ui.hold_t > (ui.hold_on == 3u ? 900u : HOLD_MS)) {      /* held: that window's knobs anew, on this machine (SEL: the song's key); and again for as long as it stays down */
-        uint32_t what = ui.page == PG_FILT ? NEW_FILT : ui.hb;
+        uint32_t what = ui.page == PG_FILT ? NEW_FILT : ui.page == PG_FX2 ? NEW_FX2 : ui.page == PG_LFO2 ? NEW_LFO2 : ui.hb;
         rnd = (rnd ^ now * 2654435761u) | 1u; if (what == NEW_KEY) all_off(); new_what(what, g.trk, ui.hold_on == 3u); ui.hold_on = 3; ui.hold_t = now; ui.vary_t = now; ui.hint_h = 0;
-        if (what == NEW_KEY) { char b[12]; uint32_t n; note_text(g.root + 12, b); n = txt_n(b) - 1u; b[n] = ' '; txt(b + n + 1u, SC_SHORT[g.scale]); app_say(b, ""); } else { ui.name_t = now; app_say(what == NEW_FILT ? "NEW FILTER" : ONE_N[what], ""); }
+        if (what == NEW_KEY) { char b[12]; uint32_t n; note_text(g.root + 12, b); n = txt_n(b) - 1u; b[n] = ' '; txt(b + n + 1u, SC_SHORT[g.scale]); app_say(b, ""); } else { ui.name_t = now; app_say(what == NEW_FILT ? "NEW FILTER" : what == NEW_LFO2 ? "NEW LFO 2" : ONE_N[what == NEW_FX2 ? NEW_FX : what], ""); }
     }
     if (ui.hb && up >> HB[ui.hb] & 1u) { if (ui.hold_on == 1u) dn |= 1u << HB[ui.hb]; ui.hb = 0; }
     if (dn >> B_SAVE & 1u) {                 /* the projects, on the one being played or the first free */
@@ -3318,7 +3490,7 @@ static void input(void)
     }
     if (dn >> B_EDIT & 1u && ui.page == PG_MIX && ui.mix_n == 1u) { all_off(); ui.mix_n = 2; ui.mix_pg = TP0 ? 0 : PGT; app_say(ui.mix_pg ? "TRACK 9-12" : "TRACK 1-8", ""); dn &= ~(1u << B_EDIT); }      /* EDIT again: the other page of tracks */
     { static const uint8_t PB[6][2] = {{B_EDIT, PG_MIX}, {B_ENV, PG_ENV}, {B_LFO, PG_LFO}, {B_FX, PG_FX}, {B_ARP, PG_ARP}, {B_GLO, PG_GLO}};
-      for (i = 0; i < 6u; i++) if (dn >> PB[i][0] & 1u) { go(PB[i][1] == PG_ENV ? (ui.page == PG_ENV ? PG_FILT : ui.page == PG_FILT ? PG_SOUND : PG_ENV) : PB[i][1] == PG_GLO ? (ui.page == PG_GLO ? PG_GLO2 : ui.page == PG_GLO2 ? PG_GLO3 : ui.page == PG_GLO3 ? PG_GLO4 : ui.page == PG_GLO4 ? PG_SOUND : PG_GLO) : ui.page == PB[i][1] ? (PB[i][1] == PG_ARP ? PG_ARP2 : PG_SOUND) : ui.page == PG_ARP2 && PB[i][1] == PG_ARP ? PG_SOUND : PB[i][1]); break; } }      /* (ARP has two pages, GLO three) */
+      for (i = 0; i < 6u; i++) if (dn >> PB[i][0] & 1u) { go(PB[i][1] == PG_ENV ? (ui.page == PG_ENV ? PG_FILT : ui.page == PG_FILT ? PG_SOUND : PG_ENV) : PB[i][1] == PG_GLO ? (ui.page == PG_GLO ? PG_GLO2 : ui.page == PG_GLO2 ? PG_GLO3 : ui.page == PG_GLO3 ? PG_GLO4 : ui.page == PG_GLO4 ? PG_SOUND : PG_GLO) : PB[i][1] == PG_FX && IS_FX(ui.page) ? (ui.page == PG_FX ? PG_FX2 : PG_SOUND) : PB[i][1] == PG_LFO && IS_LFO(ui.page) ? (ui.page == PG_LFO ? PG_LFO2 : PG_SOUND) : ui.page == PB[i][1] ? (PB[i][1] == PG_ARP ? PG_ARP2 : PG_SOUND) : ui.page == PG_ARP2 && PB[i][1] == PG_ARP ? PG_SOUND : PB[i][1]); break; } }      /* (ARP has two pages, GLO three) */
     if (dn >> B_GLO & 1u) { ui.glo_t = now; ui.glo_long = 0; }
     if (btn >> B_GLO & 1u && !ui.glo_long && dn >> B_REC & 1u) {           /* GLO and REC: all of it blank */
         ui.glo_long = 1; ui.rec_long = 1; dn &= ~(1u << B_REC); recording = 0; ui.hint_h = 0; ui.back = PG_SOUND; go(PG_STEP); ui.seq_page = 0; ui.hint_t = 0;
@@ -3383,7 +3555,7 @@ static void input(void)
         for (m = 0; m < TPN; m++) if (!g.mute[TP0 + m]) lit |= 1u << BK[m];
     } else if (ui.page == PG_MIX) { for (m = 0; m < TPN; m++) if (!g.mute[TP0 + m]) lit |= 1u << WK[m]; }
     else lit = keys;
-    { static const uint8_t PB[NPG] = {B_HOME, B_HOME, B_ENV, B_LFO, B_FX, B_ARP, B_SEQ, B_SEQ, B_SEQ, B_GLO, B_SEL, B_EDIT, B_ARP, B_HOME, B_HOME, B_GLO, B_GLO, B_ENV, B_SAVE, B_GLO}; plat_glow(1); plat_play_red(recording); plat_leds(1u << PB[ui.page] | (g.p[g.trk][PG_ARP][0] ? 1u << B_ARP : 0u) | (playing ? 1u << B_PLAY : 0u) | (recording ? 1u << B_REC : 0u), lit); }
+    { static const uint8_t PB[NPG] = {B_HOME, B_HOME, B_ENV, B_LFO, B_FX, B_ARP, B_SEQ, B_SEQ, B_SEQ, B_GLO, B_SEL, B_EDIT, B_ARP, B_HOME, B_HOME, B_GLO, B_GLO, B_ENV, B_SAVE, B_GLO, B_FX, B_LFO}; plat_glow(1); plat_play_red(recording); plat_leds(1u << PB[ui.page] | (g.p[g.trk][PG_ARP][0] ? 1u << B_ARP : 0u) | (playing ? 1u << B_PLAY : 0u) | (recording ? 1u << B_REC : 0u), lit); }
 }
 void app_input_only(void) { input(); }
 void app_splash(void) { lcd_fill(0, 0, 240, 240, C_BLACK); }
@@ -3420,7 +3592,7 @@ void app_frame(void)
     for (k = 0; k < NT; k++) ui.lane[k] += ((k == g.trk ? 1.0f : 0.0f) - ui.lane[k]) * 0.4f;
     if (rows > 80u) rows = 80u;
     theme(ui.intro);
-    gl_many = ui.intro; glow = ui.intro || cfg_glow && (ui.page < NPP || ui.page == PG_FILT || ui.page == PG_ARP2 || IS_MORE(ui.page)) && !lod && !(ui.btn >> B_GLO & 1u && !ui.glo_long) && !(ui.btn >> B_EDIT & 1u);          /* (the light goes first when the processor is short) */
+    gl_many = ui.intro; glow = ui.intro || cfg_glow && (ui.page < NPP || ui.page == PG_FILT || ui.page == PG_ARP2 || ui.page >= PG_FX2 || IS_MORE(ui.page)) && !lod && !(ui.btn >> B_GLO & 1u && !ui.glo_long) && !(ui.btn >> B_EDIT & 1u);          /* (the light goes first when the processor is short) */
     ui.odd ^= 1u; gl_x0 = GW; gl_x1 = 0; gl_y0 = 168u;
     for (k = 0; k < 4u; k++) if (ui.hot[k] > 0.0f) { if (gl_x0 == GW) gl_x0 = (uint8_t)((4u + k * 58u) / 4u); gl_x1 = (uint8_t)((61u + k * 58u) / 4u + 1u); }
     if (ui.intro) intro_light(now - ui.intro_t);
