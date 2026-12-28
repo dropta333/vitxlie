@@ -2530,7 +2530,7 @@ SMALL static void song_cast(uint32_t kind)
     for (i = 0; i < 40u && n < want; i++) { t = 1u + ri(NT - 1u); if (!(on >> t & 1u) && plays(t)) { on |= 1u << t; n++; } }
     for (t = 0; t < NT; t++) g.mute[t] = (uint8_t)!(on >> t & 1u);
 }
-/* The night only goes up: it starts slow when the FM-1 is turned on, and each new song is one to four BPM over the last. At
+/* The night only goes up: it starts slow when the FM-1 is turned on, and each new song is two or three BPM over the last. At
  * the top it stays there; with the music stopped up there, the next one starts the night again. (On somebody else's clock,
  * or over the top by hand, the tempo is not touched) */
 #define RAVE_LO 112u
@@ -2539,7 +2539,7 @@ SMALL static uint32_t rave_bpm(uint32_t was, int going)
 {
     if (was < 60u || (!going && was + 3u >= RAVE_HI && was <= RAVE_HI)) return RAVE_LO + ri(7);
     if (ext_clock || was >= RAVE_HI) return was;
-    was += 1u + ri(4); return was > RAVE_HI ? RAVE_HI : was;
+    was += 2u + ri(2); return was > RAVE_HI ? RAVE_HI : was;
 }
 SMALL static uint32_t rave_style(uint32_t bpm)      /* one that feels at home at that tempo, and never the same twice running */
 {
