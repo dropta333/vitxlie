@@ -4234,18 +4234,21 @@ SMALL static void input(void)
     if (btn >> B_REC & 1u && !ui.rec_long && IS_SEQ(ui.page) && !keys && now - ui.rec_t > 700u) {       /* on SEQ, held: this machine's sequence is wiped (SEL held brings it back) */
         ui.rec_long = 1; recording = 0; seq_clear(g.trk); ui.sel = 0; ui.vary_t = now; app_say("CLEAR", "");
     }
-    if (IS_SEQ(ui.page) && !recording) {      /* on SEQ: the page of 16, when it comes up; held, this machine's sequence twice as long, or half */
+    {                                        /* OCT held, in any window: this machine's sequence twice as long, or half. A tap: the keys' octave; on SEQ (unless it is recording) the other sixteen steps */
         uint32_t w = 1u << B_OCTDN | 1u << B_OCTUP;
         if (dn & w) { ui.oct_b = dn >> B_OCTUP & 1u ? B_OCTUP : B_OCTDN; ui.oct_t = now ? now : 1u; dn &= ~w; }
-        if (ui.oct_t && btn >> ui.oct_b & 1u && now - ui.oct_t > 500u) { ui.oct_t = 0; len_say(longer(g.trk, ui.oct_b == B_OCTUP, NS, 4u), ui.oct_b == B_OCTUP, 1); ui.vary_t = now; }
+        if (ui.oct_t && btn >> ui.oct_b & 1u && now - ui.oct_t > 500u) {
+            uint32_t u = ui.oct_b == B_OCTUP, l = g.len[g.pat][g.trk]; ui.oct_t = 0; mix_now(); rnd = (rnd ^ now * 2654435761u) | 1u;
+            if (u ? l * 2u <= NS : l >= 8u && !(l & 1u)) { base_take(g.trk); undo_one = g.trk; }      /* (GLO and SEL bring it back) */
+            len_say(longer(g.trk, (int)u, NS, 4u), (int)u, 1); ui.vary_t = now;
+        }
         if (ui.oct_t && up >> ui.oct_b & 1u) {
             int32_t len = g.len[g.pat][g.trk], u = ui.oct_b == B_OCTUP, q = ui.sel + (u ? PG16 : -PG16); ui.oct_t = 0;
-            if (ui.ring) { int32_t bars = (len + PG16 - 1) / PG16, bar = ui.rb / PG16 % bars + (u ? 1 : bars - 1); ui.rb = bar % bars * PG16; ui.ring_t = now; ring_to(); }
+            if (!IS_SEQ(ui.page) || recording) { ui.oct = (int8_t)clamp(ui.oct + (u ? 1 : -1), -2, 2); all_off(); }
+            else if (ui.ring) { int32_t bars = (len + PG16 - 1) / PG16, bar = ui.rb / PG16 % bars + (u ? 1 : bars - 1); ui.rb = bar % bars * PG16; ui.ring_t = now; ring_to(); }
             else if (q >= 0 && q / PG16 <= (len - 1) / PG16) ui.sel = (int8_t)clamp(q, 0, len - 1);
         }
-    } else ui.oct_t = 0;
-    if (dn >> B_OCTDN & 1u) { ui.oct = (int8_t)clamp(ui.oct - 1, -2, 2); all_off(); }
-    if (dn >> B_OCTUP & 1u) { ui.oct = (int8_t)clamp(ui.oct + 1, -2, 2); all_off(); }
+    }
     if (btn >> B_EDIT & 1u && (e = plat_enc(EN_ALGO))) pick((int32_t)g.trk + (e > 0 ? 1 : -1));
     if ((e = plat_enc(EN_ALGO))) { if (!IS_SEQ(ui.page)) mix_now(); all_off();   /* the machine, on the mixer too (there KNOB 1 goes from track to track); on SEQ the track */
         if (IS_SEQ(ui.page)) trk_to((int32_t)g.trk + (e > 0 ? 1 : -1)); else if (ANY(g.trk)) mach_set(g.trk, mach_next(MACH(g.trk), e > 0, 0));
