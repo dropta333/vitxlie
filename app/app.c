@@ -491,6 +491,20 @@ static const uint8_t SC_N[NSCALE] = {0, 7, 7, 7, 7, 7, 7, 5, 6, 7};
 static const uint8_t SC[NSCALE][7] = {{0}, {0, 2, 3, 5, 7, 8, 10}, {0, 1, 3, 5, 7, 8, 10}, {0, 2, 3, 5, 7, 9, 10}, {0, 2, 3, 5, 7, 8, 11}, {0, 1, 4, 5, 7, 8, 10}, {0, 1, 3, 5, 6, 8, 10}, {0, 3, 5, 7, 10}, {0, 3, 5, 6, 7, 10}, {0, 2, 4, 5, 7, 9, 11}};
 static const char *const SC_NAME[NSCALE] = {"CHROMATIC", "MINOR", "PHRYGIAN", "DORIAN", "HARMONIC", "PHRYG DOM", "LOCRIAN", "PENTA", "BLUES", "MAJOR"},
     *const SC_SHORT[NSCALE] = {"OFF", "MIN", "PHR", "DOR", "HAR", "DOM", "LOC", "PEN", "BLU", "MAJ"}, *const CH_NAME[5] = {"OFF", "OCT", "5TH", "TRI", "7TH"};
+static int32_t nudge(int32_t n, int32_t d)         /* n, d notes of the scale away */
+{
+    uint32_t sc = g.scale ? g.scale : 1u, i; int32_t x = n, up = d < 0 ? -1 : 1, k;
+    while (d) { for (k = 0; k < 12; k++) { x += up; for (i = 0; i < SC_N[sc] && SC[sc][i] != (x - (int32_t)g.root + 120) % 12; i++) ; if (i < SC_N[sc]) break; } d -= up; }
+    return x < 16 || x > 104 ? n : x;
+}
+/* the chord STAB plays on a note is the scale's own there: worked out when the note, the key or the shape change, not for each sample */
+static struct { uint32_t is; float r[3]; } stabc[NT];
+static const float *stab_chord(uint32_t m, float f, uint32_t w)
+{
+    static const uint8_t CH[4][3] = {{2, 4, 7}, {2, 4, 6}, {3, 4, 6}, {2, 6, 8}}; int32_t n = (int32_t)(f + 0.5f), x; uint32_t i, k, is = 1u << 31 | (uint32_t)(n & 255) | w << 8 | (uint32_t)g.root << 12 | (uint32_t)g.scale << 16; const uint8_t *sc = SC[!g.scale || SC_N[g.scale] != 7u ? 1u : g.scale];
+    if (stabc[m].is != is) { for (k = 0; k < 3u; k++) { for (x = n, i = CH[w][k]; i; ) { uint32_t j; int32_t d = (++x - (int32_t)g.root + 120) % 12; for (j = 0; j < 7u; j++) if (sc[j] == d) { i--; break; } } stabc[m].r[k] = fm_exp2f((float)(x - n) * (1.0f / 12.0f)); } stabc[m].is = is; }
+    return stabc[m].r;
+}
 static int32_t degree(int32_t n, int32_t *o)      /* the degree at or under n, and its octave's root */
 {
     int32_t r = n - (int32_t)g.root + 120, i = SC_N[g.scale] - 1;
@@ -1189,7 +1203,7 @@ static void track_run(uint32_t m, uint32_t n, work_t *w)
     case M_SUB: { float q = t->fenv * t->fenv; bend += q * q * move * 26.0f; oct = fm_maxf(oct, 3.2f) + shape * 1.6f; kq = 0.2f; break; }
     case M_GROWL: { float w = 0.5f - 0.5f * sn(wrap((float)(1u + (uint32_t)(move * 3.99f)) * t->lfo - fm_floorf((float)(1u + (uint32_t)(move * 3.99f)) * t->lfo)) + 0.25f); ratio = w; oct += (w - 0.35f) * 2.8f + t->fenv * 0.5f; kq = 1.5f; dk = (0.10f + 0.85f * shape) * (0.25f + 0.75f * w); break; }
     case M_HYPER: oct += t->fenv * move * 5.0f + (v[0].f - 60.0f) / 40.0f; break;
-    case M_STAB: oct += 0.7f; { static const float CH[4][3] = {{1.189207f, 1.498307f, 2.0f}, {1.189207f, 1.498307f, 1.781797f}, {1.334840f, 1.498307f, 1.781797f}, {1.189207f, 1.781797f, 2.244924f}}; const float *c = CH[(uint32_t)(shape * 3.99f)];
+    case M_STAB: oct += 0.7f; { const float *c = stab_chord(m, v[0].ft, (uint32_t)(shape * 3.99f));
         oct += t->fenv * move * 4.5f; kq = 2.6f; c3 = c[0]; c5 = c[1]; c7 = c[2]; break; }
     case M_HOOVER: oct += 0.6f; wid = 0.5f + 0.4f * lfo * (0.3f + 0.7f * shape); bend -= t->fenv * (3.0f + move * 16.0f); edep = 0.7f; break;
     case M_COLD: oct += 1.4f + lfo * 0.15f; { static const float V1[4] = {620.0f, 400.0f, 300.0f, 330.0f}, V2[4] = {1080.0f, 760.0f, 2150.0f, 1500.0f}; float q = fm_clampf(shape + lfo * 0.12f * move, 0.0f, 0.999f) * 3.0f; uint32_t a = (uint32_t)q; q -= (float)a; c3 = 2.0f * sn((V1[a] + (V1[a + 1u] - V1[a]) * q) * (0.5f / SR)); c5 = 2.0f * sn((V2[a] + (V2[a + 1u] - V2[a]) * q) * (0.5f / SR)); } edep = 0.25f + 0.75f * move; kq = 0.3f; break;
@@ -1618,18 +1632,63 @@ SMALL static void seq_clear(uint32_t m)            /* every step of the track, i
     for (i = 0; i < NS; i++) { step_t *q = stp(m, i); *q = (step_t){{(int8_t)(drum(m) ? 36 : bass(m) ? 33 : 57), -1, -1, -1}, 0, 100, 1, 0, 0, 127, 1, 0, 0}; }
     base_take(m); undo_m = (int8_t)m; undo_p = g.pat;
 }
+static void part_fresh(uint32_t m);
+/* the kick is what the rest is counted by. It has grounds, never the same one twice running: with a straight beat one on each
+ * beat, and a light one or two between them; broken for drum and bass; a drummer's for post-punk. SEQ held on it goes to a wholly
+ * different figure, and the next time to a ground again, another one */
+enum { K_FOUR, K_BROKEN, K_ROCK };
+static uint8_t beat_kind;                    /* which of them the song being heard is */
+static const uint16_t KG[3][12] = {{0x1111u, 0x9111u, 0x1511u, 0x5111u, 0x1191u, 0x9191u, 0x1151u, 0xD111u, 0x1119u, 0x9511u, 0x1591u, 0x5191u},
+    {0x0401u, 0x0481u, 0x0405u, 0x0C01u, 0x0441u, 0x4401u, 0x0409u, 0x0501u}, {0x0501u, 0x0141u, 0x0541u, 0x0101u, 0x0181u, 0x0505u, 0x4101u, 0x0901u}};
+static const uint8_t KGN[3] = {12, 8, 8};
+SMALL static uint32_t kick_mask(uint32_t pt, uint32_t m, uint32_t from) { uint32_t i, k = 0; for (i = 0; i < 16u && from + i < g.len[pt][m]; i++) k |= (uint32_t)(sq[pt][m][from + i].on != 0) << i; return k; }
+SMALL static int kick_plain(uint32_t m)      /* is it one of the grounds? */
+{
+    uint32_t i, k = kick_mask(g.pat, m, 0), len = g.len[g.pat][m];
+    if (beat_kind) { for (i = 0; i < KGN[beat_kind]; i++) if (KG[beat_kind][i] == k) return 1; return 0; }
+    for (i = 0; i < len; i += 4u) if (!sq[g.pat][m][i].on) return 0; return 1;
+}
+SMALL static void kind_find(void)            /* of a song that comes from outside: as its kick says */
+{
+    uint32_t t, i, k;
+    beat_kind = g.bpm >= 160u ? K_BROKEN : K_FOUR;
+    for (t = 0; t < NT; t++) if (MACH(t) == M_KICK && (k = kick_mask(g.pat, t, 0))) { if ((k & 0x1111u) == 0x1111u) { beat_kind = K_FOUR; return; } for (i = 0; i < 8u; i++) { if (KG[K_BROKEN][i] == k) { beat_kind = K_BROKEN; return; } if (KG[K_ROCK][i] == k) beat_kind = K_ROCK; } return; }
+}
+SMALL static void kick_put(step_t *x, uint32_t i, uint32_t mask, int ground)
+{
+    uint32_t z = i & 15u, big_ = !z || (beat_kind ? z == 8u || z == 10u : !(z & 3u)); step_t y = {{36, -1, -1, -1}, (uint8_t)(mask >> z & 1u), (uint8_t)(!z ? 124 : big_ ? 118 : ground ? z & 1u ? 78 : 86 : z & 1u ? 92 : 106), 1, 0, 0, 127, 1, 0, 0}; *x = y;
+}
+SMALL static void kick_ground(uint32_t pt, uint32_t m)      /* one bar, and in a longer one another that answers it: a, b, a, c */
+{
+    static uint8_t last_[3] = {255, 255, 255}; uint32_t i, k = beat_kind, n = KGN[k], a = (uint32_t)(rand01() * (float)n) % n, b, c; const uint16_t *G = KG[k];
+    if (a == last_[k]) a = (a + 1u + (uint32_t)(rand01() * (float)(n - 1u)) % (n - 1u)) % n; last_[k] = (uint8_t)a;
+    b = (a + 1u + (uint32_t)(rand01() * (float)(n - 1u)) % (n - 1u)) % n; c = (b + 3u) % n; if (c == a) c = (c + 1u) % n;
+    for (i = 0; i < g.len[pt][m]; i++) { uint32_t w = i >> 4 & 3u; kick_put(&sq[pt][m][i], i, w == 1u ? G[b] : w == 3u ? G[c] : G[a], 1); }
+}
+SMALL static void vary_kick(uint32_t m)
+{
+    static const uint16_t F[3][14] = {{0x4949u, 0x0441u, 0x4509u, 0x2481u, 0x0905u, 0x1249u, 0x2C09u, 0x4141u, 0x1481u, 0x8841u, 0x4A11u, 0x0901u, 0x44C1u, 0x2921u},
+        {0x2481u, 0x0489u, 0x8421u, 0x0A41u, 0x4485u, 0x2409u, 0x0249u, 0x8C05u, 0x4841u, 0x24C1u, 0x0825u, 0x4949u, 0x0C49u, 0x8209u}, {0x4145u, 0x1155u, 0x0249u, 0x4949u, 0x5555u, 0x0D05u, 0x3131u, 0x0599u, 0x2505u, 0x4541u, 0x0941u, 0x1501u, 0xC101u, 0x0D41u}};
+    static uint8_t last_ = 255; uint32_t i, a, b, len = g.len[g.pat][m], roll = rand01() < 0.4f; const uint16_t *f = F[beat_kind];
+    unsaved = 1; if (!kick_plain(m)) { kick_ground(g.pat, m); return; }
+    a = (uint32_t)(rand01() * 14.0f) % 14u; if (a == last_) a = (a + 5u) % 14u; b = (a + 1u + (uint32_t)(rand01() * 12.0f)) % 14u; last_ = (uint8_t)a;      /* (never the one it gave before; and in a longer one, one bar answers the other) */
+    for (i = 0; i < len; i++) { kick_put(stp(m, i), i, i >> 4 & 1u ? f[b] : f[a], 0); if (roll && stp(m, i)->on && (i & 15u) > 12u) stp(m, i)->rep = 2; }
+}
 SMALL static void vary(uint32_t m)
 {
     static const int8_t PENTA[5] = {0, 3, 5, 7, 10};
     static const uint16_t GROOVE[NDRUM] = {0x1111u, 0x1010u, 0x1010u, 0x4444u, 0xC480u, 0x2449u, 0x4444u, 0x0001u};      /* the drums' first idea: bit k, step k */
     uint32_t i, k, n = 0, len = g.len[g.pat][m];
     uint8_t at[NS];
+    if (MACH(m) == M_KICK) { vary_kick(m); return; }
     unsaved = 1; if (len > blen[m]) base_take(m);        /* (made longer since: from what it is now) */
     float a = 0.15f + (float)g.vary[m] / 127.0f * 0.85f;
     for (i = 0; i < len; i++) if (base[m][i].on) at[n++] = (uint8_t)i;
+    if (!n && !drum(m)) { part_fresh(m); return; }      /* an empty one: what this machine would play over what the bass is doing */
     for (i = 0; i < len; i++) {
         step_t s = base[m][i];
         const step_t *o = n ? &base[m][at[(uint32_t)(rand01() * (float)n) % n]] : 0;
+        if (n && !drum(m)) { for (k = 0; k < 8u; k++) { const step_t *z = &base[m][(i & ~7u) + (uint32_t)(rand01() * 8.0f) % 8u]; if (z->on && (uint32_t)(z - base[m]) < len) { o = z; break; } } if (k == 8u) { *stp(m, i) = s; continue; } }      /* (one of those over the same chord) */
         if (!n) {                            /* an empty track: a first idea, in A minor */
             s.on = i == 0 || rand01() < 0.45f;
             s.note[0] = (int8_t)((bass(m) ? 24 : 48) + (g.root < 5u ? 12 : 0) + g.root + (g.scale ? SC[g.scale][(uint32_t)(rand01() * 7.0f) % SC_N[g.scale]] : PENTA[(uint32_t)(rand01() * 5.0f) % 5u]));
@@ -1709,7 +1768,7 @@ SMALL static void song_defaults(void)
     for (t = 0; t < NMACH; t++) { more_init(morem[t]); more2_init(morem2[t]); flt_zone(fltm[t], t); lf2_init(lf2m[t]); }
     for (t = 0; t < NT; t++) lf2_init(lf2[t]);
     memset(eu, 0, sizeof eu); memset(qz, 0, sizeof qz);
-    g.magic = MAGIC; g.bpm = 140; g.root = 9; txt(g.name, "VITXLIE");
+    g.magic = MAGIC; g.bpm = 116; g.root = 9; txt(g.name, "VITXLIE");
     for (m = 0; m < NT; m++) {
         g.mach[m] = MM[m]; eu_init(m); preset_load(m, 0); flat(m); g.level[m] = LV[m]; g.vary[m] = 64;
         for (t = 0; t < NPAT; t++) { g.len[t][m] = PG16; for (s = 0; s < NS; s++) { step_t x = {{(int8_t)(drum(m) ? 36 : bass(m) ? 33 : 57), -1, -1, -1}, 0, 96, 1, 0, 0, 127, 1, 0, 0}; sq[t][m][s] = x; } }
@@ -1838,7 +1897,7 @@ SMALL static void song_blank(void)                /* every step of every machine
     for (t = 0; t < NT; t++) seq_release(t);
     for (pt = 0; pt < NPAT; pt++) for (t = 0; t < NT; t++) { g.len[pt][t] = PG16; for (s = 0; s < NS; s++) { step_t x = {{(int8_t)(drum(t) ? 36 : bass(t) ? 33 : 57), -1, -1, -1}, 0, 100, 1, 0, 0, 127, 1, 0, 0}; sq[pt][t][s] = x; } }
     for (t = 0; t < NT; t++) { g.mute[t] = 0; tk[t].roll_n = 0; eu[t][EU_ON] = 0; }
-    g.pat = 0; txt(g.name, "NEW"); slot = -1; base_all(); undo_m = -1; unsaved = 0; undo_snd = 0; hush = 0;
+    g.pat = 0; txt(g.name, "NEW"); slot = -1; base_all(); kind_find(); undo_m = -1; unsaved = 0; undo_snd = 0; hush = 0;
 }
 static uint32_t boots;                       /* how many times it has been turned on: each start its own song */
 static int8_t last = -1;                     /* the project that START: LAST opens */
@@ -1887,7 +1946,7 @@ SMALL static int proj_load(uint32_t i)
     }
     for (pt = 0; pt < NPAT; pt++) for (t = 0; t < NT; t++) for (s = 0; old && s < NS; s++) if (t < 8u) b += unpack(&sq[pt][t][s], b, t >= NSY); else sq[pt][t][s] = step_none(MACH(t));
     if (!old) steps_get(b);
-    slot = (int8_t)i; base_all(); unsaved = 0; hush = 0; slot_keep();
+    slot = (int8_t)i; base_all(); kind_find(); unsaved = 0; hush = 0; slot_keep();
     return 0;
 }
 SMALL static void proj_new(void)                   /* the machines as they start, and nothing written */
@@ -1895,14 +1954,13 @@ SMALL static void proj_new(void)                   /* the machines as they start
     uint32_t t, s, pt;
     hush = 1; beat_left = 0; app_panic(); song_defaults();
     for (pt = 0; pt < NPAT; pt++) for (t = 0; t < NT; t++) for (s = 0; s < NS; s++) sq[pt][t][s].on = 0;
-    txt(g.name, "NEW"); slot = -1; base_all(); unsaved = 0; hush = 0;
+    txt(g.name, "NEW"); slot = -1; base_all(); kind_find(); unsaved = 0; hush = 0;
 }
 
 /* A new song: a style, its tempo and scale, a machine and a sound for each part, and what they play. There is one at every
  * start, and one whenever GLO is held. The parts agree: the same few chords under the bass, the stabs and the pad, and a
  * lead that says something, says it again, changes and comes back */
 #define NSTYLE 7
-enum { K_FOUR, K_BROKEN, K_ROCK };
 static const struct { char name[12]; uint8_t lo, hi, kind, scale[2], bass[3], lead[3], chord[3], pad[3]; } STYLE[NSTYLE] = {
     {"TECHNO", 128, 138, K_FOUR, {1, 2}, {M_SUB, M_REESE, M_PSY}, {M_ACID, M_METAL, M_ZAP}, {M_STAB, M_STAB, M_HYPER}, {M_COLD, M_METAL, M_HOOVER}},
     {"TRANCE", 134, 142, K_FOUR, {1, 1}, {M_PSY, M_REESE, M_EBM}, {M_ACID, M_ZAP, M_METAL}, {M_HYPER, M_HYPER, M_STAB}, {M_COLD, M_COLD, M_HOOVER}},
@@ -1926,53 +1984,129 @@ SMALL static void drum_mask(uint32_t pt, uint32_t t, uint32_t mask, uint32_t v0,
 {
     uint32_t s; for (s = 0; s < PG16; s++) if (mask >> s & 1u) st(pt, t, s, 36, -1, -1, -1, (int)(s & 3u ? v1 : v0) + (int)ri(9) - 4, 1, 0);
 }
-SMALL static void song_bass(uint32_t pt, uint32_t kind, const uint8_t *ch)      /* 32 steps, a chord every 8 */
+SMALL static void step_blank(uint32_t pt, uint32_t t) { uint32_t s; for (s = 0; s < NS; s++) { step_t *q = &sq[pt][t][s]; q->on = q->tone = q->move = 0; q->slide = 0; q->mt = 0; q->rep = 1; q->chance = 127; } }
+/* One progression for the whole song: four chords, a bar each or half of one, and every machine reads its notes from the chord
+ * that is sounding. What each one plays with them is what it is for: a bass holds the root, a lead runs along the chord, a stab
+ * hits it, a pad holds it */
+typedef struct { uint8_t ch[4], cs, kind; } plan_t;                /* cs: how many steps a chord lasts */
+static const uint8_t PRG[4][8][4] = {
+    {{0, 5, 2, 6}, {0, 6, 5, 6}, {0, 3, 5, 6}, {0, 5, 3, 4}, {0, 0, 5, 6}, {0, 2, 6, 5}, {0, 2, 5, 6}, {0, 6, 3, 5}},      /* minor */
+    {{0, 5, 3, 4}, {0, 0, 3, 4}, {0, 3, 5, 4}, {0, 5, 0, 4}, {0, 3, 0, 4}, {0, 0, 5, 4}, {5, 3, 0, 4}, {0, 4, 5, 4}},      /* with its raised seventh */
+    {{0, 1, 0, 1}, {0, 0, 1, 0}, {0, 1, 2, 1}, {0, 2, 1, 0}, {0, 5, 1, 0}, {0, 0, 0, 1}, {0, 3, 1, 0}, {0, 0, 5, 1}},      /* those that lean on the second */
+    {{0, 5, 3, 4}, {0, 4, 5, 3}, {0, 3, 0, 4}, {0, 3, 4, 3}, {0, 0, 3, 4}, {0, 4, 3, 0}, {5, 3, 0, 4}, {0, 2, 3, 4}}};     /* major */
+SMALL static uint32_t pcs(uint32_t c, uint32_t *root)              /* the chord on the c-th of the scale, a bit for each note */
 {
-    static const uint16_t EV[3] = {0x5555u, 0xDDDDu, 0x7575u};
-    uint32_t s, m = MACH(0), how = m == M_PSY || (kind != K_BROKEN && (m == M_RUMBLE || m == M_SUB)) ? 0u : LOWSUB(m) || m == M_SUB ? 1u : m == M_ACID ? 2u : 3u, gap = maybe(0.35f) ? 1u : 0u, mask = kind == K_ROCK && maybe(0.6f) ? EV[0] : EV[ri(3)];
-    uint32_t long_[2]; float den = 0.6f + 0.25f * rand01();
-    long_[0] = ri(3); long_[1] = ri(3);
-    for (s = 0; s < 32u; s++) {
-        int32_t d = ch[s / 8u]; uint32_t q = s & 7u, b = s & 3u;
-        if (how == 0) { if (b && !(gap && b == 1u)) st(pt, 0, s, deg(d, 28) + (maybe(0.06f) ? 12 : 0), -1, -1, -1, b == 2u ? 112 : 92, 1, 0); }           /* rolling between the kicks */
-        else if (how == 1u) {                                                                                                                    /* long, then an answer */
-            uint32_t w = long_[s / 8u & 1u];
-            if (!q) st(pt, 0, s, deg(d, 28), -1, -1, -1, 120, w == 2u ? 5 : 3, 0);
-            else if ((w == 0 && (q == 3u || q == 6u)) || (w == 1u && q == 6u) || (w == 2u && (q == 5u || q == 7u))) st(pt, 0, s, deg(maybe(0.3f) ? d + (maybe(0.5f) ? 2 : 4) : d, 28), -1, -1, -1, 96, q == 6u ? 2 : 1, q != 3u);
-        } else if (how == 2u) { if (!q || maybe(den)) st(pt, 0, s, deg(d + (maybe(0.2f) ? 2 : 0), 28) + (q && maybe(0.25f) ? 12 : 0), -1, -1, -1, b == 2u ? 118 : 86, 1, q && maybe(0.25f)); }
-        else if (mask >> (s & 15u) & 1u) st(pt, 0, s, deg(d, 28) + (kind == K_FOUR && b == 2u && gap ? 12 : 0), -1, -1, -1, b ? 96 : 118, kind == K_ROCK ? 2 : 1, 0);
-    }
-    if (how > 1u || maybe(0.5f)) { step_t *x = &sq[pt][0][31]; if (x->on) x->note[0] = (int8_t)deg(ch[0] + 1, 28); }      /* back to the top */
+    uint32_t n = g.scale ? SC_N[g.scale] : 7u, a = (uint32_t)deg((int32_t)c, 48) % 12u, b = (uint32_t)deg((int32_t)(c + (n == 7u ? 2u : 1u)), 48) % 12u, d = (uint32_t)deg((int32_t)(c + (n == 7u ? 4u : n == 6u ? 4u : 3u)), 48) % 12u;
+    *root = a; return 1u << a | 1u << b | 1u << d;
 }
-SMALL static void song_lead(uint32_t pt)           /* a motif of eight steps: a, a, b, a with a tail */
+SMALL static int32_t ct(uint32_t c, int32_t k, int32_t lo)         /* the k-th note of that chord, counted from lo up; k -1: its root */
 {
-    int8_t mo_[2][8]; uint32_t i, k, half = maybe(0.3f); int32_t d = (int32_t)(ri(3) * 2u); float den = 0.42f + 0.36f * rand01();
-    for (k = 0; k < 2u; k++) for (i = 0; i < 8u; i++) {
-        if ((i || k) && (!maybe(den) || (half && i & 1u))) { mo_[k][i] = -1; continue; }
-        mo_[k][i] = (int8_t)d; d += maybe(0.25f) ? 0 : (int32_t)ri(5) - 2; if (d < 0) d = 1; if (d > 9) d = 7; if (maybe(0.12f)) d = d > 4 ? d - 4 : d + 3;
+    uint32_t r, m = pcs(c, &r); if (k < 0) { m = 1u << r; k = 0; }
+    for (;; lo++) if (m >> (lo % 12) & 1u && !k--) return lo > 108 ? lo - 12 : lo;
+}
+SMALL static void plan_new(plan_t *q, uint32_t kind)
+{
+    uint32_t i, f = g.scale == 4u ? 1u : g.scale == 2u || g.scale == 5u || g.scale == 6u ? 2u : g.scale == 9u ? 3u : 0u, w = ri(8);
+    for (i = 0; i < 4u; i++) q->ch[i] = g.scale == 7u || g.scale == 8u ? 0u : PRG[f][w][i];
+    if (kind == K_FOUR && maybe(0.25f)) q->ch[0] = q->ch[1] = q->ch[2] = 0;      /* (one chord, and a turn at the end) */
+    if (g.scale == 3u) for (i = 0; i < 4u; i++) if (q->ch[i] == 5u) q->ch[i] = 3u;      /* (dorian: its sixth is a hard one) */
+    q->cs = maybe(0.7f) ? 16u : 8u; q->kind = (uint8_t)kind;
+}
+SMALL static void plan_of(plan_t *q, uint32_t pt, uint32_t but)      /* the one there is already, as the other machines tell it: for each stretch, the chord that holds most of their notes */
+{
+    uint32_t i, s, t, k, d, r, c, w, a = 0, b = 0, best[2] = {0, 0}, n = g.scale ? SC_N[g.scale] : 7u; uint8_t ch[2][4];
+    for (c = 0; c < 2u; c++) for (i = 0; i < 4u; i++) {
+        uint32_t h[12] = {0}, top = 0, z = c ? 8u : 16u; ch[c][i] = 0;
+        for (t = 0; t < NT; t++) if (t != but && !drum(t)) for (s = 0; s < 64u; s++) if (s / z % 4u == i) {
+            const step_t *x = &sq[pt][t][s % g.len[pt][t]]; if (!x->on) continue; w = g.mute[t] ? 1u : 3u;
+            for (k = 0; k < 4u; k++) if (x->note[k] >= 0) { h[x->note[k] % 12] += w; if (!k && bass(t)) h[x->note[0] % 12] += w; }
+        }
+        for (d = 0; d < n; d++) { uint32_t m = pcs(d, &r), v = h[r]; for (k = 0; k < 12u; k++) if (m >> k & 1u) v += 2u * h[k]; if (v > top) { top = v; ch[c][i] = (uint8_t)d; } }
+        best[c] += top;
     }
-    for (i = 0; i < 32u; i++) {
-        uint32_t bar = i / 8u; int32_t n = mo_[bar == 2u ? 1 : 0][i & 7u];
-        if (bar == 3u && i >= 28u && maybe(0.5f)) n = (int32_t)ri(8);
-        if (n >= 0) st(pt, 1, i, deg(n, 45), -1, -1, -1, i % 3u == 2u ? 118 : 82, 1 + (int)(half && maybe(0.5f)), i && maybe(0.18f));
+    a = best[0]; b = best[1]; c = b > a + a / 16u; memcpy(q->ch, ch[c], 4u); q->cs = c ? 8u : 16u; q->kind = K_FOUR;
+}
+SMALL static uint32_t one_of(const uint16_t *m, uint32_t n) { return m[ri(n)]; }
+SMALL static void part_acid(uint32_t pt, uint32_t t, const plan_t *p)      /* one bar of it, the same over every chord, and at the end changed */
+{
+    uint32_t s, L = p->cs * 4u, i; uint8_t on[16], up[16], sl[16]; float den = 0.62f + 0.3f * rand01();
+    for (i = 0; i < 16u; i++) { float r = rand01(); on[i] = !i || rand01() < den; up[i] = !i ? 0 : r < 0.24f ? 1u : r < 0.34f ? 2u : r < 0.42f ? 3u : r < 0.48f ? 4u : 0u; sl[i] = i && maybe(0.28f); }
+    for (s = 0; s < L; s++) {
+        uint32_t c = p->ch[s / p->cs]; int32_t r = ct(c, -1, 28), n; i = s & 15u;
+        if (s + 8u >= L && maybe(0.3f)) { on[i] = (uint8_t)!on[i] | !i; up[i] = (uint8_t)ri(5); }
+        if (!on[i]) continue;
+        n = up[i] == 1u ? r + 12 : up[i] == 2u ? ct(c, 1, r) : up[i] == 3u ? ct(c, 2, r) : up[i] == 4u ? r + 24 : r;
+        st(pt, t, s, n, -1, -1, -1, !(s & 3u) ? 118 : up[i] ? 108 : 84, 1, sl[i]);
     }
 }
-SMALL static void song_chords(uint32_t pt, uint32_t t, const uint8_t *ch, uint32_t mask, uint32_t len)
+SMALL static void part_bass(uint32_t pt, uint32_t t, const plan_t *p)
 {
-    uint32_t s, one = mono(t);
-    for (s = 0; s < 32u; s++) if (mask >> (s & 15u) & 1u) {
-        int32_t d = ch[s / 8u], lo = one ? 45 : 50;
-        if (one) st(pt, t, s, deg(d, lo), -1, -1, -1, s & 3u ? 84 : 108, (int)len, 0);
-        else st(pt, t, s, deg(d, lo), deg(d + 2, lo), deg(d + 4, lo), t == 3u ? deg(d + 7, lo) : -1, s & 3u ? 84 : 106, (int)len, 0);
+    static const uint16_t VA[4] = {0x5555u, 0xDDDDu, 0x7575u, 0x5D5Du}, TH[3] = {0xEEEEu, 0xDDDDu, 0xEAEAu}, CH[4] = {0x5555u, 0xD5D5u, 0x7777u, 0xB5B5u}, RA[3] = {0x5555u, 0x7777u, 0x5D55u}, OC[5] = {0, 0, 0x4444u, 0x4040u, 0x8080u};
+    static const uint8_t LG[4][3][2] = {{{0, 9}, {10, 5}, {255, 0}}, {{0, 5}, {6, 4}, {12, 3}}, {{0, 14}, {255, 0}, {255, 0}}, {{0, 7}, {8, 5}, {14, 2}}};      /* the long ones: when, how long */
+    uint32_t m = MACH(t), s, i, L = p->cs * 4u, held = m == M_GROWL || ((m == M_SUB || m == M_RUMBLE) && (p->kind != K_FOUR || maybe(0.4f))), oct = one_of(OC, 5), w = ri(4), turn = maybe(0.5f);
+    uint32_t mask = m == M_REESE ? one_of(VA, p->kind == K_ROCK ? 1u : 4u) : m == M_PSY ? (p->kind == K_BROKEN ? 0x5555u : one_of(TH, 3)) : m == M_EBM ? one_of(CH, 4) : m == M_PUNK ? one_of(RA, 3) : maybe(0.6f) ? 0x4444u : 0xEEEEu;
+    if (held) {
+        for (s = 0; s < L; s += p->cs) for (i = 0; i < 3u; i++) if (LG[w][i][0] < p->cs) {
+            uint32_t at = LG[w][i][0], n = LG[w][i][1], c = p->ch[s / p->cs]; if (at + n > p->cs) n = p->cs - at;
+            st(pt, t, s + at, ct(c, -1, 28) + (i == 1u && oct ? 12 : 0), -1, -1, -1, i ? 100 : 120, (int)n, i && m == M_GROWL);
+        }
+        return;
     }
+    for (s = 0; s < L; s++) if (mask >> (s & 15u) & 1u) {
+        uint32_t c = p->ch[s / p->cs]; int32_t n = ct(c, -1, 28);
+        if (oct >> (s & 15u) & 1u && m != M_SUB && m != M_RUMBLE) n += 12;
+        if (turn && s + 2u >= L) n = ct(c, 0, n + 1);              /* back to the top, through the chord */
+        st(pt, t, s, n, -1, -1, -1, s & 3u ? s & 1u ? 88 : 102 : 120, 1, 0);
+    }
+}
+SMALL static void part_run(uint32_t pt, uint32_t t, const plan_t *p, uint32_t far)      /* one note at a time along the chord: a figure, the same on every chord, and its last bar turned */
+{
+    static const uint8_t FG[8][8] = {{0, 1, 2, 3, 2, 1, 2, 1}, {0, 2, 1, 2, 0, 2, 3, 2}, {3, 2, 1, 0, 1, 2, 1, 0}, {0, 0, 2, 1, 0, 0, 3, 2}, {2, 1, 0, 1, 2, 3, 2, 1}, {0, 3, 2, 3, 1, 3, 2, 3}, {0, 1, 2, 0, 1, 2, 0, 1}, {4, 3, 2, 1, 3, 2, 1, 0}};
+    static const uint16_t AC[6] = {0xFFFFu, 0xDB6Du, 0xEDB7u, 0x5D75u, 0xB6DBu, 0xD5D5u}, ST[7] = {0x4444u, 0x9249u, 0x4924u, 0x0410u, 0x2448u, 0x4848u, 0x0808u}, HV[4] = {0x0101u, 0x4141u, 0x1151u, 0x0941u}, ZP[4] = {0x2492u, 0x9249u, 0x4A4Au, 0x5151u}, ME[4] = {0x5555u, 0x5151u, 0x4949u, 0x9155u}, FA[4] = {0x4040u, 0x2080u, 0x8208u, 0x0480u};
+    uint32_t m = MACH(t), stab = m == M_STAB, L = p->cs * 4u, s, e, k, turn = maybe(0.6f), w = ri(8);
+    uint8_t f[8]; int32_t lo = (m == M_ACID ? 45 : stab ? 45 : m == M_HOOVER ? 50 : 57) + (int32_t)ri(3) * 2 + (far && !stab ? 5 : 0), n = (int32_t)ri(3);
+    uint32_t mask = far && !stab ? one_of(FA, 4) : m == M_ACID ? one_of(AC, g.bpm > 156u ? 1u : 6u) : stab ? one_of(ST, 7) : m == M_HOOVER ? one_of(HV, 4) : m == M_ZAP ? one_of(ZP, 4) : one_of(ME, 4), pass = maybe(0.35f) ? 1u << (2u * ri(4) + 6u) : 0u;
+    if (m == M_ACID && g.bpm > 156u) mask = 0x5D75u;             /* (at that speed it breathes) */
+    if (maybe(0.45f)) for (k = 0; k < 8u; k++) { f[k] = (uint8_t)n; n += maybe(0.25f) ? 0 : (int32_t)ri(5) - 2; if (n < 0) n = 1; if (n > 5) n = 3; }      /* a figure of its own, or one of these */
+    else memcpy(f, FG[w], 8u);
+    for (s = e = 0; s < L; s++) {
+        uint32_t c = p->ch[s / p->cs], q = s & 15u; if (!q || !(s % p->cs)) e = 0;
+        if (!(mask >> q & 1u)) continue;
+        k = f[turn && s >= L - p->cs ? 7u - (e & 7u) : e & 7u]; e++;
+        n = stab ? ct(c, -1, lo) : ct(c, (int32_t)k, lo);        /* (a stab is the whole chord already) */
+        if (!stab && pass >> q & 1u && !(p->cs == 8u && q > 7u)) n = nudge(n, 1);     /* a step aside, on its way */
+        for (k = 1; k < 8u && s + k < L && (s + k) % p->cs && !(mask >> ((s + k) & 15u) & 1u); k++) ;
+        st(pt, t, s, n, -1, -1, -1, (far ? 62 : 84) + (q & 3u ? 0 : 26) + (int)ri(7), m == M_HOOVER ? (int)k : stab ? 1 : k > 1u && maybe(0.3f) ? 2 : 1, m == M_ACID ? maybe(0.22f) : m == M_HOOVER && maybe(0.3f));
+    }
+}
+SMALL static void part_hold(uint32_t pt, uint32_t t, const plan_t *p, uint32_t cut_, uint32_t far)      /* chords, each as near as can be to the one before: held, or cut up. A machine of one voice holds the root */
+{
+    static const uint16_t HI[6] = {0x4444u, 0x9249u, 0x4924u, 0x0410u, 0x2448u, 0x0911u};
+    uint32_t L = p->cs * 4u, s, k, one = mono(t), mask = cut_ ? one_of(HI, 6) : maybe(0.4f) ? 0x0101u : 0x0001u; int32_t lo = (far ? 60 : cut_ ? 55 : 52) + (int32_t)ri(3);
+    if (p->cs == 8u && !cut_) mask = 0x0101u;
+    for (s = 0; s < L; s++) if (mask >> (s & 15u) & 1u) {
+        uint32_t c = p->ch[s / p->cs]; for (k = 1; k < 16u && s + k < L && (s + k) % p->cs && !(mask >> ((s + k) & 15u) & 1u); k++) ;
+        if (cut_) k = MACH(t) == M_COLD && k > 2u ? 2u : 1u;
+        if (one) st(pt, t, s, ct(c, -1, 45), -1, -1, -1, far ? 64 : 92, (int)k, 0);
+        else st(pt, t, s, ct(c, 0, lo), ct(c, 1, lo), ct(c, 2, lo), !cut_ && !far ? ct(c, -1, 45) : -1, (far ? 66 : 92) + (s & 7u ? 0 : 12), (int)k, 0);
+    }
+}
+SMALL static void part_synth(uint32_t pt, uint32_t t, const plan_t *p, uint32_t role)      /* role: 0 the ground, 1 a figure in front, 2 beside it, 3 what holds it together, 4 far away */
+{
+    uint32_t m = MACH(t), far = role == 4u; step_blank(pt, t); g.len[pt][t] = (uint8_t)(p->cs * 4u);
+    if (bass(t) && (role == 1u || far) && m != M_SUB && m != M_RUMBLE) part_run(pt, t, p, far);      /* (a bass in front plays the tune) */
+    else if (m == M_ACID) part_acid(pt, t, p);
+    else if (bass(t)) part_bass(pt, t, p);
+    else if (m == M_STAB || m == M_ZAP) part_run(pt, t, p, far);
+    else if (m == M_HOOVER) { if (role == 3u) part_hold(pt, t, p, 0, 0); else part_run(pt, t, p, far); }
+    else if (role == 1u) part_run(pt, t, p, 0);
+    else part_hold(pt, t, p, role == 2u, far);
 }
 SMALL static uint32_t choose(const uint8_t *from, uint32_t used)      /* one of three, not one already playing if it can be helped */
 {
     uint32_t i, m = from[ri(3)]; for (i = 0; i < 6u && used >> m & 1u; i++) m = from[ri(3)]; return m;
 }
-static const uint8_t PROG[10][4] = {{0, 0, 0, 0}, {0, 0, 5, 6}, {0, 5, 3, 6}, {0, 0, 5, 5}, {0, 3, 5, 6}, {0, 0, 3, 4}, {0, 6, 5, 6}, {0, 0, 1, 0}, {0, 2, 5, 6}, {0, 0, 0, 5}};
-static const uint16_t STABS[7] = {0x4444u, 0x9249u, 0x4924u, 0x0410u, 0x2448u, 0x1111u << 2, 0x0808u}, HATS[5] = {0x4444u, 0xFFFFu, 0x5555u, 0xEEEEu, 0x4644u};
-static const uint16_t KB[4] = {0x0401u, 0x0481u, 0x0405u, 0x0C01u}, KR[4] = {0x0501u, 0x0141u, 0x0541u, 0x0101u}, GH[5] = {0x0000u, 0x8000u, 0x4800u, 0x0280u, 0x8080u};
+static const uint16_t HATS[5] = {0x4444u, 0xFFFFu, 0x5555u, 0xEEEEu, 0x4644u}, GH[5] = {0x0000u, 0x8000u, 0x4800u, 0x0280u, 0x8080u};
 /* one drum's part. The masks are the beat's, so that the drums agree whichever track each is on */
 typedef struct { uint32_t kind, kick, hat, ghost, tom, perc, clap; } beat_t;
 SMALL static void beat_make(beat_t *b, uint32_t kind)
@@ -1980,14 +2114,14 @@ SMALL static void beat_make(beat_t *b, uint32_t kind)
     static const uint16_t TM[6] = {0xC000u, 0xC480u, 0xE000u, 0x4800u, 0xD008u, 0x2480u}, PC[7] = {0x2449u, 0x9248u, 0x4924u, 0x0A44u, 0x4448u, 0x2412u, 0x8808u};
     uint32_t t;
     b->kind = kind;
-    b->kick = kind == K_FOUR ? 0x1111u | (maybe(0.2f) ? 0x8000u : 0u) : kind == K_BROKEN ? KB[ri(4)] : KR[ri(4)];
+    beat_kind = (uint8_t)kind; b->kick = KG[kind][0];      /* (its ground comes once it has its length: song_spread) */
     b->hat = kind == K_FOUR ? HATS[ri(5)] : kind == K_BROKEN ? (maybe(0.5f) ? 0x5555u : 0xFFFFu) : (maybe(0.7f) ? 0x5555u : 0x1111u);
     b->ghost = GH[ri(5)]; b->tom = TM[ri(6)]; b->perc = PC[ri(7)]; b->clap = 0;
     for (t = 0; t < NT; t++) if (MACH(t) == M_CLAP) b->clap = 1;
 }
 SMALL static void drum_part(uint32_t pt, uint32_t t, const beat_t *b, int busy)
 {
-    static const int8_t TN[5] = {40, 38, 36, 33, 31};
+    const int8_t TN[5] = {(int8_t)ct(0, 1, 36), (int8_t)ct(0, -1, 32), (int8_t)ct(0, 0, 32), (int8_t)ct(0, 1, 28), (int8_t)ct(0, -1, 28)};
     uint32_t s, k = 0, m = MACH(t), four = b->kind == K_FOUR;
     if (m == M_KICK) drum_mask(pt, t, b->kick, 120, 104);
     else if (m == M_SNARE) {
@@ -2000,28 +2134,12 @@ SMALL static void drum_part(uint32_t pt, uint32_t t, const beat_t *b, int busy)
     else if (m == M_TOM) { k = ri(2); for (s = 0; s < PG16; s++) if (b->tom >> s & 1u) st(pt, t, s, TN[k++ % 5u], -1, -1, -1, 84 + (int)ri(24), 1, 0); }
     else for (s = 0; s < PG16; s++) if (b->perc >> s & 1u) st(pt, t, s, maybe(0.25f) ? 41 : 36, -1, -1, -1, s & 3u ? 70 + (int)ri(14) : 100, 1, 0);
 }
-/* a track of the last four with a synth on it. A machine that holds chords is a cloud behind the rest; one that does not
- * answers the lead, higher, where the lead leaves room */
-SMALL static void song_extra(uint32_t pt, uint32_t t, const uint8_t *ch)
-{
-    static const uint16_t FAR[5] = {0x0100u, 0x0001u, 0x1000u, 0x0410u, 0x0040u}; uint32_t i;
-    if (!mono(t)) { song_chords(pt, t, ch, FAR[ri(5)], 4u + ri(5)); return; }
-    for (i = 0; i < 16u; i++) if (!sq[pt][1][i].on && (i & 3u) && maybe(0.3f)) { int d = 7 + (int)ri(6); st(pt, t, i, deg(d, bass(t) ? 28 : 45), -1, -1, -1, 58 + (int)ri(34), 1, 0); if (maybe(0.12f)) sq[pt][t][i].rep = 2; if (maybe(0.75f)) sq[pt][t][i + 16u] = sq[pt][t][i]; }
-}
-SMALL static void step_blank(uint32_t pt, uint32_t t) { uint32_t s; for (s = 0; s < NS; s++) { step_t *q = &sq[pt][t][s]; q->on = q->tone = q->move = 0; q->slide = 0; q->mt = 0; q->rep = 1; q->chance = 127; } }
-/* LONGER: the sequence goes on for as long again, and what follows is made from what there was: the harmony moves (the same way
- * for every machine, by where in the pattern it falls), notes trade places, some leave and some answer. A drum keeps its beat
+/* LONGER: the sequence goes on for as long again, and what follows is made from what there was: the chords stay (the
+ * other machines are on them), notes trade places, some leave and some answer. A drum keeps its beat
  * and ends in a fill */
-SMALL static int32_t nudge(int32_t n, int32_t d)   /* n, d notes of the scale away */
-{
-    uint32_t sc = g.scale ? g.scale : 1u, i; int32_t x = n, up = d < 0 ? -1 : 1, k;
-    while (d) { for (k = 0; k < 12; k++) { x += up; for (i = 0; i < SC_N[sc] && SC[sc][i] != (x - (int32_t)g.root + 120) % 12; i++) ; if (i < SC_N[sc]) break; } d -= up; }
-    return x < 16 || x > 104 ? n : x;
-}
-SMALL static int32_t harmony(uint32_t pt, uint32_t seg) { static const int8_t M[8] = {0, 2, 0, -2, 0, 3, 0, -1}; uint32_t h = (seg * 2654435761u) ^ (g.root * 40503u + g.scale * 977u + pt * 7919u + g.bpm) * 48271u; return M[(h >> 13 ^ h >> 21) & 7u]; }
 SMALL static void grow(uint32_t pt, uint32_t t)
 {
-    step_t *q = sq[pt][t]; uint32_t o = g.len[pt][t], i, k, l = o * 2u; int32_t mv;
+    step_t *q = sq[pt][t]; uint32_t o = g.len[pt][t], i, k, l = o * 2u;
     if (l > NS) return;
     for (i = o; i < l; i++) q[i] = q[i - o];
     g.len[pt][t] = (uint8_t)l;
@@ -2029,28 +2147,33 @@ SMALL static void grow(uint32_t pt, uint32_t t)
         uint32_t m = MACH(t);
         if (m == M_CRASH) { q[o].on = 0; return; }
         for (i = o; i < l; i++) if (m == M_HAT || m == M_PERC || m == M_TOM || m == M_OPEN) { if (q[i].on && (i & 3u) && maybe(0.14f)) q[i].on = 0; else if (q[i].on && maybe(0.08f)) q[i].rep = 2; }
-        if (o >= 8u) for (i = l - 4u; i < l; i++) if (m == M_KICK ? i == l - 1u && maybe(0.4f) : maybe(m == M_CLAP ? 0.2f : 0.42f)) { int32_t n = q[i].on ? q[i].note[0] : 36; st(pt, t, i, n, -1, -1, -1, 58 + (int)(i + 4u - l) * 16, 1, 0); }
+        if (o >= 8u && m != M_KICK) for (i = l - 4u; i < l; i++) if (maybe(m == M_CLAP ? 0.2f : 0.42f)) { int32_t n = q[i].on ? q[i].note[0] : 36; st(pt, t, i, n, -1, -1, -1, 58 + (int)(i + 4u - l) * 16, 1, 0); }
         return;
     }
     for (i = o; i < l; i++) {
         step_t *x = &q[i]; uint32_t b = i & 7u, tail = i + 8u >= l && o >= 16u;
-        mv = harmony(pt, i / 8u);
         if (x->on) {
-            for (k = 0; k < 4u; k++) if (x->note[k] >= 0) x->note[k] = (int8_t)nudge(x->note[k], mv);      /* (a chord moves whole) */
             if (mono(t)) {
                 float a = bass(t) ? 0.14f : 0.34f;
-                if (b && maybe(a)) x->note[0] = (int8_t)nudge(x->note[0], maybe(0.5f) ? 1 + (int32_t)ri(3) : -1 - (int32_t)ri(3));
+                if (b && maybe(a)) { k = (i & ~7u) + ri(8) - o; if (k < o && q[k].on) x->note[0] = q[k].note[0]; }      /* (one of those already heard over the same chord) */
                 if (b && maybe(bass(t) ? 0.05f : 0.09f) && x->note[0] + 12 <= (bass(t) ? 52 : 88)) x->note[0] = (int8_t)(x->note[0] + 12);
                 if (b && maybe(tail ? 0.05f : 0.14f)) x->on = 0;
                 else if (b && maybe(0.14f)) x->slide = (uint8_t)!x->slide;
                 x->vel = (uint8_t)clamp((int32_t)x->vel + (int32_t)ri(25) - 12, 40, 127);
             } else if (b && !(i & 1u) && i + 1u < l && !q[i + 1u].on && maybe(0.22f)) { q[i + 1u - 2u * (i & 1u)] = *x; x->on = 0; i++; }      /* a chord comes late */
         } else if (mono(t) && maybe(tail ? 0.30f : 0.09f)) {
-            for (k = i; k > 0 && !q[k - 1u].on; k--) ;
-            if (k) { *x = q[k - 1u]; x->note[0] = (int8_t)nudge(x->note[0], bass(t) ? 0 : (int32_t)ri(5) - 2); x->len = 1; x->rep = 1; x->slide = 0; x->vel = (uint8_t)(62 + ri(34)); }
+            for (k = i; k > (i & ~7u) && !q[k - 1u].on; k--) ;
+            if (k > (i & ~7u)) { *x = q[k - 1u]; x->len = 1; x->rep = 1; x->slide = 0; x->vel = (uint8_t)(62 + ri(34)); }
         }
     }
     if (mono(t) && !bass(t) && maybe(0.3f) && q[l - 1u].on) q[l - 1u].rep = 2;
+}
+SMALL static void part_fresh(uint32_t m)
+{
+    uint32_t len = g.len[g.pat][m]; plan_t pl;
+    plan_of(&pl, g.pat, m); part_synth(g.pat, m, &pl, m < 4u ? m : 1u);
+    while (g.len[g.pat][m] < len) grow(g.pat, m);
+    g.len[g.pat][m] = (uint8_t)len;
 }
 SMALL static int longer(uint32_t t, int up, uint32_t top, uint32_t low)      /* one machine, the pattern being heard: twice as long, or half */
 {
@@ -2068,19 +2191,20 @@ SMALL static int song_longer(int up)               /* all of them: the synths as
     for (t = 0; t < NT; t++) n += (uint32_t)longer(t, up, MACH(t) == M_CRASH ? 64u : drum(t) ? 32u : NS, 16u);
     return n != 0;
 }
-SMALL static void song_spread(uint32_t pt)         /* how long each one is to begin with: the drums a bar or two, the bass two or four, the rest four or eight */
+SMALL static void song_spread(uint32_t pt)         /* how long each one is to begin with: the drums a bar or two; the rest once through the chords, or twice, the second time changed */
 {
     uint32_t t, w, n;
     for (t = 0; t < NT; t++) {
-        w = MACH(t) == M_CRASH ? 64u : drum(t) ? (MACH(t) != M_KICK && MACH(t) != M_CLAP && maybe(0.4f) ? 32u : 16u) : t == 0 ? (maybe(0.55f) ? 64u : 32u) : maybe(t == 2u ? 0.25f : 0.4f) ? 128u : 64u;
+        w = MACH(t) == M_CRASH ? 64u : drum(t) ? (MACH(t) != M_KICK && MACH(t) != M_CLAP && maybe(0.4f) ? 32u : 16u) : t && maybe(0.45f) ? 128u : 64u;
         for (n = 0; n < 4u && g.len[pt][t] < w; n++) grow(pt, t);
+        if (MACH(t) == M_KICK && sq[pt][t][0].on) { g.len[pt][t] = 32; kick_ground(pt, t); }      /* (where there is one) */
     }
 }
 /* GLO and SEQ: the pattern being heard, written again for every machine. The sounds, the tempo and the scale stay */
 SMALL static void song_beat(void)
 {
-    uint32_t t, s, pt = g.pat, kind = g.bpm >= 160u ? (maybe(0.85f) ? K_BROKEN : K_ROCK) : maybe(0.55f) ? K_FOUR : maybe(0.55f) ? K_BROKEN : K_ROCK; const uint8_t *ch = PROG[ri(10)]; beat_t b;
-    base_all();                              /* what GLO and SEL bring back */
+    uint32_t t, s, pt = g.pat, kind = g.bpm >= 160u ? (maybe(0.85f) ? K_BROKEN : K_ROCK) : maybe(0.55f) ? K_FOUR : maybe(0.55f) ? K_BROKEN : K_ROCK; beat_t b; plan_t pl;
+    plan_new(&pl, kind); base_all();                              /* what GLO and SEL bring back */
     beat_make(&b, kind);
     for (t = 0; t < NT; t++) {
         seq_release(t); step_blank(pt, t); g.len[pt][t] = 32;
@@ -2089,11 +2213,7 @@ SMALL static void song_beat(void)
             for (s = 0; s < PG16; s++) sq[pt][t][s + PG16] = sq[pt][t][s];
             if (MACH(t) == M_CRASH) sq[pt][t][PG16].on = 0;       /* (once, every two bars) */
             else if (MACH(t) != M_KICK && maybe(0.6f)) for (s = 28; s < 32u; s++) if (maybe(0.45f)) { st(pt, t, s, sq[pt][t][s].on ? sq[pt][t][s].note[0] : 36, -1, -1, -1, 60 + (int)(s - 28u) * 16, 1, 0); if (maybe(0.2f)) sq[pt][t][s].rep = 2; }      /* the second bar ends in a fill */
-        } else if (t == 0) song_bass(pt, kind, ch);
-        else if (t == 1u) song_lead(pt);
-        else if (t == 2u) song_chords(pt, 2, ch, STABS[ri(7)], maybe(0.25f) ? 3 : 1);
-        else if (t >= 8u) song_extra(pt, t, ch);
-        else song_chords(pt, 3, ch, maybe(0.5f) ? 0x0101u : maybe(0.5f) ? 0x0001u : 0x0091u, 8);
+        } else part_synth(pt, t, &pl, t < 4u ? t : 4u);
     }
     song_spread(pt);
     unsaved = 1;
@@ -2331,40 +2451,56 @@ SMALL static void song_cast(uint32_t kind)
     for (i = 0; i < 40u && n < want; i++) { t = 1u + ri(NT - 1u); if (!(on >> t & 1u) && plays(t)) { on |= 1u << t; n++; } }
     for (t = 0; t < NT; t++) g.mute[t] = (uint8_t)!(on >> t & 1u);
 }
+/* The night only goes up: it starts slow when the FM-1 is turned on, and each new song is one to four BPM over the last. At
+ * the top it stays there; with the music stopped up there, the next one starts the night again. (On somebody else's clock,
+ * or over the top by hand, the tempo is not touched) */
+#define RAVE_LO 112u
+#define RAVE_HI 176u
+SMALL static uint32_t rave_bpm(uint32_t was, int going)
+{
+    if (was < 60u || (!going && was + 3u >= RAVE_HI && was <= RAVE_HI)) return RAVE_LO + ri(7);
+    if (ext_clock || was >= RAVE_HI) return was;
+    was += 1u + ri(4); return was > RAVE_HI ? RAVE_HI : was;
+}
+SMALL static uint32_t rave_style(uint32_t bpm)      /* one that feels at home at that tempo, and never the same twice running */
+{
+    uint32_t i, k = 0, ok[NSTYLE];
+    if (ext_clock && ext_step > 0.0f) bpm = (uint32_t)(SR * 15.0f / ext_step + 0.5f);
+    for (i = 0; i < NSTYLE; i++) if (i != style_now && bpm + 20u >= STYLE[i].lo && bpm <= STYLE[i].hi + 20u) ok[k++] = i;
+    return k ? ok[ri(k)] : style_now < NSTYLE ? (style_now + 1u + ri(NSTYLE - 1u)) % NSTYLE : ri(NSTYLE);
+}
 SMALL static void song_random(void)
 {
     static const uint8_t LV[NT] = {84, 60, 70, 64, 104, 74, 74, 62, 66, 58, 44, 42};
-    const uint8_t *ch; uint32_t t, k, s, sty, used = 0, kind, stab, was = playing; beat_t b;
+    uint32_t t, k, s, sty, used = 0, kind, was = playing, old_bpm = g.magic == MAGIC ? g.bpm : 0u; beat_t b; plan_t pl;
     hush = 1; beat_left = 0; playing = 0; app_panic();
     song_defaults();                         /* the machines clean, every step as it starts */
     for (k = 0; k < NPAT; k++) for (t = 0; t < NT; t++) for (s = 0; s < NS; s++) { sq[k][t][s].on = 0; sq[k][t][s].rep = 1; }
-    sty = ri(NSTYLE); if (sty == style_now) sty = (sty + 1u + ri(NSTYLE - 1u)) % NSTYLE;      /* never the same style twice running */
+    g.bpm = (uint8_t)rave_bpm(old_bpm, (int)was); sty = rave_style(g.bpm);
     style_now = (uint8_t)sty; kind = STYLE[sty].kind;
-    g.bpm = (uint8_t)(STYLE[sty].lo + ri((uint32_t)(STYLE[sty].hi - STYLE[sty].lo) + 1u)); g.scale = STYLE[sty].scale[ri(2)]; g.root = (uint8_t)ri(12); g.swing = maybe(0.25f) ? (uint8_t)(8u + ri(24)) : 0;
+    hm[HM_PROG] = 0;                         /* (it brings its own chords) */
+    g.scale = STYLE[sty].scale[ri(2)]; g.root = (uint8_t)ri(12); g.swing = maybe(0.25f) ? (uint8_t)(8u + ri(24)) : 0;
     txt(g.name, SONGS[ri(16)]);
     for (t = 0; t < NT; t++) {
         k = t == 0 ? choose(STYLE[sty].bass, used) : t == 1u ? choose(STYLE[sty].lead, used) : t == 2u ? choose(STYLE[sty].chord, used) : t == 3u ? choose(STYLE[sty].pad, used) : t < 8u ? M_KICK + t - 4u : t == 8u ? (maybe(0.55f) ? M_OPEN : M_TOM) : t == 9u ? (maybe(0.35f) ? M_CRASH : M_PERC) : t == 10u ? choose(STYLE[sty].lead, used) : choose(STYLE[sty].pad, used);
         used |= 1u << k; g.mach[t] = (uint8_t)k; flat(t); preset_load(t, ri(NPRE)); g.level[t] = LV[t];
-        if (t < 3u || t > 9u) for (k = 0; k < NPAT; k++) g.len[k][t] = 32;
+        if (!drum(t)) for (k = 0; k < NPAT; k++) g.len[k][t] = 32;
         if (MACH(t) == M_CRASH) for (k = 0; k < NPAT; k++) g.len[k][t] = 64;
     }
-    for (k = 0; k < NPAT; k++) g.len[k][3] = 32;
     if (!mono(3) && g.p[3][PG_ENV][2] < 60u) g.p[3][PG_ENV][2] = 90;       /* a pad holds */
-    ch = PROG[ri(10)];
+    plan_new(&pl, kind);
     beat_make(&b, kind);
-    stab = STABS[ri(7)];
     /* A: all of it. B: the same ground, another lead, busier hats. C: without the kick, to come back from. D stays empty */
-    song_bass(0, kind, ch); memcpy(sq[1][0], sq[0][0], sizeof sq[0][0]);
-    song_lead(0); song_lead(1); memcpy(sq[2][1], sq[0][1], sizeof sq[0][1]);
-    song_chords(0, 2, ch, stab, stab == 0x0808u ? 3 : 1); song_chords(1, 2, ch, STABS[ri(7)], 1);
-    for (k = 0; k < 3u; k++) song_chords(k, 3, ch, k == 2u || maybe(0.5f) ? 0x0101u : 0x0001u, 8);
+    for (k = 0; k < 3u; k++) for (t = 0; t < NSY; t++) part_synth(k, t, &pl, t);
+    for (k = 1; k < 3u; k++) memcpy(sq[k][0], sq[0][0], sizeof sq[0][0]);
+    memcpy(sq[2][1], sq[0][1], sizeof sq[0][1]);
     for (k = 0; k < 3u; k++) for (t = NSY; t < NT; t++) {      /* C has all but the kick. (Most of them are silent until they are asked for) */
-        if (!drum(t)) song_extra(k, t, ch);
+        if (!drum(t)) part_synth(k, t, &pl, 4);
         else if (k < 2u || MACH(t) != M_KICK) drum_part(k, t, &b, k == 1u);
         for (s = 0; s < g.len[k][t] && !sq[k][t][s].on; s++) ;
         if (s < g.len[k][t] || (k == 2u && MACH(t) == M_KICK)) continue;      /* nothing came of it: a plain part, so that every track has something to say */
         if (drum(t)) drum_mask(k, t, 0x1010u, 92, 80);
-        else for (s = 0; s < 3u; s++) st(k, t, s * 5u + 3u, deg(7 + (int)ri(5), bass(t) ? 28 : 45), -1, -1, -1, 64 + (int)ri(24), 2, 0);
+        else st(k, t, 0, ct(pl.ch[0], -1, bass(t) ? 28 : 57), -1, -1, -1, 72, 2, 0);
     }
     for (k = 0; k < 3u; k++) song_spread(k);
     song_cast(kind);
@@ -3911,7 +4047,7 @@ SMALL static void input(void)
         if (!IS_SEQ(ui.page)) { ui.back = ui.page == PG_SAVE ? (uint8_t)PG_SOUND : ui.page; ui.seq_page = 0; go(PG_STEP); ui.seq_long = 2; ui.hint_t = now; }
     }
     if (btn >> B_SEQ & 1u && IS_SEQ(ui.page) && ui.seq_long != 2u && now - ui.seq_t > (ui.seq_long ? 900u : 450u)) {      /* held: a variation, and another for as long as it stays down */
-        ui.seq_long = 1; ui.seq_t = now; vary(g.trk); ui.vary_t = now; app_say("RANDOM", "");
+        ui.seq_long = 1; ui.seq_t = now; vary(g.trk); ui.vary_t = now; app_say(MACH(g.trk) != M_KICK ? "RANDOM" : kick_plain(g.trk) ? "NEW BASE" : "VARIATION", "");
     }
     if (up >> B_SEQ & 1u && !ui.seq_long && IS_SEQ(ui.page)) {       /* SEQ again: the other row; then round; then out */
         if (ui.ring) go(ui.back); else if (ui.page == PG_STEP) { ui.page = PG_LOCK; ui.seq_page = 1; ui.hint_t = 0; memset(ui.hot_t, 0, sizeof ui.hot_t); memset(ui.hot, 0, sizeof ui.hot); } else { ui.ring = 1; ui.rset = 1; ui.seq_page = 0; ui.page = PG_STEP; ui.rp = ui.sel % PG16; ui.rb = ui.sel / PG16 * PG16; ui.ring_t = now - 5000u; ui.hint_t = 0; ui.name_t = now; }
@@ -3951,12 +4087,12 @@ SMALL static void input(void)
     if (dn >> B_OCTDN & 1u) { ui.oct = (int8_t)clamp(ui.oct - 1, -2, 2); all_off(); }
     if (dn >> B_OCTUP & 1u) { ui.oct = (int8_t)clamp(ui.oct + 1, -2, 2); all_off(); }
     if (btn >> B_EDIT & 1u && (e = plat_enc(EN_ALGO))) pick((int32_t)g.trk + (e > 0 ? 1 : -1));
-    if ((e = plat_enc(EN_ALGO))) { all_off();   /* the machine; on SEQ the track */
-        if (IS_SEQ(ui.page) || ui.page == PG_MIX) trk_to((int32_t)g.trk + (e > 0 ? 1 : -1)); else if (ANY(g.trk)) mach_set(g.trk, mach_next(MACH(g.trk), e > 0, 0));
-        else mach_set(g.trk, mach_next(MACH(g.trk), e > 0, 1)); ui.sel = (int8_t)clamp(ui.sel, 0, g.len[g.pat][g.trk] - 1); ui.name_t = now; }
+    if ((e = plat_enc(EN_ALGO))) { all_off();   /* the machine, on the mixer too (there KNOB 1 goes from track to track); on SEQ the track */
+        if (IS_SEQ(ui.page)) trk_to((int32_t)g.trk + (e > 0 ? 1 : -1)); else if (ANY(g.trk)) mach_set(g.trk, mach_next(MACH(g.trk), e > 0, 0));
+        else mach_set(g.trk, mach_next(MACH(g.trk), e > 0, 1)); ui.sel = (int8_t)clamp(ui.sel, 0, g.len[g.pat][g.trk] - 1); ui.name_t = now; if (ui.page == PG_MIX) app_say(P_NAME[MACH(g.trk)][g.preset[g.trk]], ""); }
     if ((e = plat_enc(EN_PRESET))) {         /* on SEQ the pattern, else the sound */
         if (IS_SEQ(ui.page)) { g.pat = (uint8_t)clamp(g.pat + (e > 0 ? 1 : -1), 0, NPAT - 1); base_all(); ui.sel = 0; }
-        else { unsaved = 1; preset_load(g.trk, (uint32_t)clamp(g.preset[g.trk] + (e > 0 ? 1 : -1), 0, NPRE - 1)); ui.name_t = now; }
+        else { unsaved = 1; preset_load(g.trk, (uint32_t)clamp(g.preset[g.trk] + (e > 0 ? 1 : -1), 0, NPRE - 1)); ui.name_t = now; if (ui.page == PG_MIX) app_say(P_NAME[MACH(g.trk)][g.preset[g.trk]], ""); }
     }
     if ((e = plat_enc(EN_SELECT)) && !IS_SEQ(ui.page)) { g.bpm = (uint8_t)clamp(g.bpm + e, 60, 200); ui.bpm_t = now; unsaved = 1; }
     else if (e && ui.ring) { ui.rp = (ui.rp + e) & 15; ui.ring_t = now; ring_to(); }
