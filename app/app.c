@@ -1635,10 +1635,10 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 SMALL void app_panic(void) { uint32_t i, m; arp_stop(); sa_stop(); for (m = 0; m < NT; m++) for (i = 0; i < NV; i++) { tk[m].v[i].gate = 0; tk[m].v[i].amp = 0.0f; } }
 
 /* ------------------------------------------------------------- the song --- */
-static step_t undo[NS]; static int8_t undo_m = -1; static uint8_t undo_p, blen[NT], bswing, grooved;       /* what CLEAR took away, until something else is written there */
+static step_t undo[NS]; static int8_t undo_m = -1; static uint8_t undo_p, blen[NT], bswing, swung, undo_one = 255; static uint16_t grooved;       /* what CLEAR took away, until something else is written there */
 SMALL static void base_take(uint32_t m) { unsaved = 1; if (mix_on) return;      /* (it is in use: mix_settle) */
-    if (undo_m == (int32_t)m) undo_m = -1; grooved = 0; blen[m] = g.len[g.pat][m]; memcpy(base[m], sq[g.pat][m], sizeof base[m]); }
-SMALL static void base_all(void) { uint32_t m; for (m = 0; m < NT; m++) base_take(m); bswing = g.swing; }
+    if (undo_m == (int32_t)m) undo_m = -1; grooved &= (uint16_t)~(1u << m); swung = 0; blen[m] = g.len[g.pat][m]; memcpy(base[m], sq[g.pat][m], sizeof base[m]); }
+SMALL static void base_all(void) { uint32_t m; for (m = 0; m < NT; m++) base_take(m); bswing = g.swing; undo_one = 255; }
 
 /* a new sequence of the same family: steps come and go, notes trade places, octaves, velocities, slides, rolls. The first
  * step stays; VARY says how far it may go */
@@ -2205,7 +2205,7 @@ SMALL static int longer(uint32_t t, int up, uint32_t top, uint32_t low)      /* 
     seq_release(t);
     if (up) grow(g.pat, t); else g.len[g.pat][t] = (uint8_t)(l / 2u);
     if (undo_m == (int32_t)t) undo_m = -1;
-    grooved = 0; unsaved = 1; undo_snd = 0; return 1;
+    grooved &= (uint16_t)~(1u << t); unsaved = 1; undo_snd = 0; return 1;
 }
 SMALL static int song_longer(int up)               /* all of them: the synths as far as it goes, the drums short, for they are the beat */
 {
@@ -2245,35 +2245,41 @@ SMALL static void song_beat(void)
 }
 /* GLO and ARP: the same notes, played with more of a groove: accents, notes that come early, ghosts, rolls, and swing. Again:
  * another groove of the same pattern, never one on top of the other */
-SMALL static void song_groove(void)
+SMALL static int groove(uint32_t t, uint32_t pick, int one)      /* one machine's, from what it was before any. one: it alone was asked for, so that even a kick has something to say, and it leans back on its own, since the song's swing stays */
 {
-    mix_now();
     static const uint8_t AC[4][16] = {{127, 54, 84, 66, 104, 50, 98, 74, 118, 54, 84, 90, 104, 62, 112, 70}, {118, 60, 104, 72, 92, 66, 127, 58, 100, 78, 108, 60, 90, 72, 122, 84},
                                       {127, 72, 58, 112, 66, 60, 118, 70, 88, 104, 60, 74, 120, 58, 96, 82}, {112, 48, 120, 64, 108, 52, 124, 60, 112, 50, 118, 80, 104, 66, 127, 90}};
-    uint32_t t, i, pt = g.pat, len, w = ri(4);
-    if (!grooved) base_all();
-    g.swing = (uint8_t)(10u + ri(38));
-    for (t = 0; t < NT; t++) {
-        uint32_t m = MACH(t), last = 0, any = 0, pick = maybe(0.7f) ? w : ri(4); float gh = m == M_HAT ? 0.30f : m == M_KICK || m == M_CRASH ? 0.0f : m == M_CLAP || m == M_OPEN ? 0.05f : 0.15f;
-        step_t *q = sq[pt][t];
-        memcpy(q, base[t], sizeof base[t]); len = g.len[pt][t] = blen[t];
-        for (i = 0; i < len; i++) if (q[i].on) { last = i; any = 1; }
-        if (!any) continue;
-        for (i = 0; i < len; i++) {
-            uint32_t a = AC[pick][i & 15u];
-            if (q[i].on) {
-                last = i; if (m == M_KICK || m == M_CRASH) continue;
-                q[i].vel = (uint8_t)clamp(((int32_t)q[i].vel + 2 * (int32_t)a) / 3 + (int32_t)ri(11) - 5, 30, 127);
-                if (drum(t)) { if ((i & 15u) > 9u && maybe(0.12f)) q[i].rep = (uint8_t)(2u + ri(2)); }
-                else if (i && (i & 7u) && !(i & 1u) && !q[i - 1u].on && maybe(0.3f)) { q[i - 1u] = q[i]; q[i].on = 0; }       /* early, across the beat */
-                else if (mono(t)) { if (maybe(0.18f)) q[i].slide = 1; if (maybe(0.1f)) q[i].rep = 2; }
-            } else if (drum(t)) {
-                if (i & 1u ? maybe(gh) : maybe(gh * 0.4f)) { q[i] = q[last]; q[i].on = 1; q[i].rep = 1; q[i].len = 1; q[i].vel = (uint8_t)(34u + ri(26)); q[i].chance = (uint8_t)(80u + ri(48)); }
-                else if (m == M_KICK && (i & 15u) == 14u && maybe(0.25f)) { q[i] = q[last]; q[i].vel = 84; }
-            } else if (mono(t) && (i & 1u) && maybe(0.12f)) { q[i] = q[last]; q[i].len = 1; q[i].rep = 1; q[i].slide = 0; q[i].vel = (uint8_t)(52u + ri(24)); }
-        }
+    uint32_t i, pt = g.pat, len, m = MACH(t), last = 0, any = 0, kick = m == M_KICK, lean = one && !kick ? 1u + ri(4) : 0u; float gh = m == M_HAT ? 0.30f : kick ? one ? 0.10f : 0.0f : m == M_CRASH ? 0.0f : m == M_CLAP || m == M_OPEN ? 0.05f : 0.15f;
+    step_t *q = sq[pt][t];
+    if (!(grooved >> t & 1u)) base_take(t);
+    seq_release(t); memcpy(q, base[t], sizeof base[t]); len = g.len[pt][t] = blen[t];
+    for (i = 0; i < len; i++) if (q[i].on) { last = i; any = 1; }
+    if (!any) return 0;
+    for (i = 0; i < len; i++) {
+        uint32_t a = AC[pick][i & 15u];
+        if (q[i].on) {
+            last = i; if (m == M_CRASH || (kick && !(one && i & 3u))) continue;
+            q[i].vel = (uint8_t)clamp(((int32_t)q[i].vel + 2 * (int32_t)a) / 3 + (int32_t)ri(11) - 5, 30, 127); if (kick) { if ((i & 15u) > 12u && maybe(0.4f)) q[i].rep = 2; continue; }
+            if (drum(t)) { if ((i & 15u) > 9u && maybe(0.12f)) q[i].rep = (uint8_t)(2u + ri(2)); }
+            else if (i && (i & 7u) && !(i & 1u) && !q[i - 1u].on && maybe(0.3f)) { q[i - 1u] = q[i]; q[i].on = 0; }       /* early, across the beat */
+            else if (mono(t)) { if (maybe(0.18f)) q[i].slide = 1; if (maybe(0.1f)) q[i].rep = 2; }
+        } else if (drum(t)) {
+            if (i & 1u ? maybe(gh) : maybe(gh * 0.4f)) { q[i] = q[last]; q[i].on = 1; q[i].rep = 1; q[i].len = 1; q[i].vel = (uint8_t)((kick ? 58u : 34u) + ri(26)); q[i].chance = (uint8_t)(80u + ri(48)); }
+            else if (kick && (i & 15u) == 14u && maybe(0.25f)) { q[i] = q[last]; q[i].vel = 84; }
+        } else if (mono(t) && (i & 1u) && maybe(0.12f)) { q[i] = q[last]; q[i].len = 1; q[i].rep = 1; q[i].slide = 0; q[i].vel = (uint8_t)(52u + ri(24)); }
     }
-    grooved = 1; unsaved = 1;
+    if (m == M_CRASH && one) { i = (ri(len / 16u ? len / 16u : 1u) * 16u + 6u + 4u * ri(3)) % len; if (!q[i].on) { q[i] = q[last]; q[i].vel = (uint8_t)(56u + ri(28)); } }      /* (a soft answer, somewhere) */
+    if (lean) for (i = 1; i < len; i += 2u) if (q[i].on) q[i].mt = (int8_t)clamp(q[i].mt + (int32_t)lean, -8, 8);
+    grooved |= (uint16_t)(1u << t); return 1;
+}
+SMALL static void song_groove(void)
+{
+    uint32_t t, w = ri(4), sw = swung;
+    mix_now(); for (t = 0; t < NT; t++) if (!(grooved >> t & 1u)) { base_take(t); sw = 0; }
+    if (!sw) bswing = g.swing;
+    undo_one = 255; g.swing = (uint8_t)(10u + ri(38));
+    for (t = 0; t < NT; t++) (void)groove(t, maybe(0.7f) ? w : ri(4), 0);
+    swung = 1; unsaved = 1;
 }
 /* HOME held, or GLO and HOME: every knob of HOME somewhere else, on this machine or on all. In tune, and with what each one is for
  * left alone: the envelopes, the filter, the effects, TUNE and LOWCUT stay. GLO and SEL puts back what was there */
@@ -2465,8 +2471,10 @@ SMALL static void song_undo(void)                  /* GLO and SEL: as it was bef
 {
     mix_now();
     uint32_t t, i; uint8_t w;
-    for (t = 0; t < NT; t++) { seq_release(t); for (i = 0; i < NS; i++) { step_t x = sq[g.pat][t][i]; sq[g.pat][t][i] = base[t][i]; base[t][i] = x; } w = g.len[g.pat][t]; g.len[g.pat][t] = blen[t]; blen[t] = w; }
-    w = g.swing; g.swing = bswing; bswing = w; grooved = 0; unsaved = 1;
+    if (undo_one < NT) { t = undo_one; grooved &= (uint16_t)~(1u << t); } else { t = 0; grooved = 0; }
+    for (; t < (undo_one < NT ? undo_one + 1u : NT); t++) { seq_release(t); for (i = 0; i < NS; i++) { step_t x = sq[g.pat][t][i]; sq[g.pat][t][i] = base[t][i]; base[t][i] = x; } w = g.len[g.pat][t]; g.len[g.pat][t] = blen[t]; blen[t] = w; }
+    if (undo_one >= NT) { w = g.swing; g.swing = bswing; bswing = w; swung = 0; }
+    unsaved = 1;
 }
 SMALL static int plays(uint32_t t) { uint32_t i; for (i = 0; i < g.len[0][t]; i++) if (sq[0][t][i].on) return 1; return 0; }
 static uint16_t sol_s;                       /* those left alone, a bit each; 0 none */
@@ -3998,7 +4006,7 @@ SMALL static void solo_keys(uint32_t t, uint32_t held)
     undone = 0; sol_s = (uint16_t)held; for (q = 0; q < NT; q++) g.mute[q] = (uint8_t)!(held >> q & 1u);
 }
 SMALL static void solo(uint32_t t) { solo_keys(t, 0); }
-static const uint8_t HB[5] = {B_HOME, B_FX, B_ENV, B_LFO, B_SEL}, NEW_PG[9] = {PG_SOUND, PG_FX, PG_ENV, PG_LFO, PG_SCALE, PG_FILT, PG_FX2, PG_LFO2, PG_HARM};      /* in the order of NEW_ */
+static const uint8_t HB[6] = {B_HOME, B_FX, B_ENV, B_LFO, B_SEL, B_ARP}, NEW_PG[9] = {PG_SOUND, PG_FX, PG_ENV, PG_LFO, PG_SCALE, PG_FILT, PG_FX2, PG_LFO2, PG_HARM};      /* in the order of NEW_ */
 static const char *const ALL_N[4] = {"NEW SOUNDS", "ALL FX", "ALL ENV", "ALL LFO"}, *const ONE_N[4] = {"NEW SOUND", "NEW FX", "NEW ENV", "NEW LFO"};
 SMALL static void pick(int32_t t)                  /* that machine, without leaving the window or touching what sounds */
 {
@@ -4108,11 +4116,14 @@ SMALL static void input(void)
     }
     if (up >> B_HOME & 1u) { uint32_t w = ui.home_on; ui.home_on = 0; if (w == 1u) go(ui.page == PG_SOUND ? PG_MORE : ui.page == PG_MORE ? PG_EDIT : ui.page == PG_EDIT ? PG_MORE2 : PG_SOUND); }         /* the machine being played: all its knobs, four at a time */
     if (dn && ui.hb) ui.hb = 0;              /* (another button: it was not to be held) */
-    for (i = 1; i < 5u; i++) if (dn >> HB[i] & 1u && (i < 4u || !IS_SEQ(ui.page))) {      /* FX, ENV, LFO, SEL: from elsewhere at once; on their own windows, what they do next waits for the release */
-        int own = ui.page == NEW_PG[i] || (i == NEW_ENV && ui.page == PG_FILT) || (i == NEW_FX && ui.page == PG_FX2) || (i == NEW_LFO && ui.page == PG_LFO2) || (i == NEW_KEY && IS_SEL(ui.page));
+    for (i = 1; i < 6u; i++) if (dn >> HB[i] & 1u && (i != 4u || !IS_SEQ(ui.page))) {      /* FX, ENV, LFO, SEL: from elsewhere at once; on their own windows, what they do next waits for the release */
+        int own = i == 5u ? IS_ARP(ui.page) || IS_EUC(ui.page) || IS_SEQ(ui.page) : ui.page == NEW_PG[i] || (i == NEW_ENV && ui.page == PG_FILT) || (i == NEW_FX && ui.page == PG_FX2) || (i == NEW_LFO && ui.page == PG_LFO2) || (i == NEW_KEY && IS_SEL(ui.page));
         ui.hb = (uint8_t)i; ui.hold_t = now; ui.hold_on = own ? 1 : 2; if (own) dn &= ~(1u << HB[i]);
     }
-    if (ui.hb && btn >> HB[ui.hb] & 1u && now - ui.hold_t > (ui.hold_on == 3u ? 900u : HOLD_MS)) {      /* held: that window's knobs anew, on this machine (SEL: the song's key); and again for as long as it stays down */
+    if (ui.hb == 5u && btn >> B_ARP & 1u && now - ui.hold_t > (ui.hold_on == 3u ? 900u : HOLD_MS)) {      /* ARP held: a groove for this machine's sequence; from SEQ, without leaving it */
+        rnd = (rnd ^ now * 2654435761u) | 1u; mix_now(); app_say(groove(g.trk, ri(4), 1) ? "GROOVE" : "EMPTY", ""); undo_one = g.trk; undo_snd = 0; unsaved = 1;
+        ui.hold_on = 3; ui.hold_t = now; ui.vary_t = now; ui.name_t = now; ui.hint_h = 0; ui.sel = (int8_t)clamp(ui.sel, 0, g.len[g.pat][g.trk] - 1);
+    } else if (ui.hb && btn >> HB[ui.hb] & 1u && now - ui.hold_t > (ui.hold_on == 3u ? 900u : HOLD_MS)) {      /* held: that window's knobs anew, on this machine (SEL: the song's key); and again for as long as it stays down */
         uint32_t what = ui.page == PG_FILT ? NEW_FILT : ui.page == PG_FX2 ? NEW_FX2 : ui.page == PG_LFO2 ? NEW_LFO2 : ui.page == PG_HARM ? NEW_HARM : ui.hb;
         rnd = (rnd ^ now * 2654435761u) | 1u; if (what == NEW_KEY) all_off(); new_what(what, g.trk, ui.hold_on == 3u); ui.hold_on = 3; ui.hold_t = now; ui.vary_t = now; ui.hint_h = 0;
         if (what == NEW_KEY) { char b[12]; uint32_t n; note_text(g.root + 12, b); n = txt_n(b) - 1u; b[n] = ' '; txt(b + n + 1u, SC_SHORT[g.scale]); app_say(b, ""); } else if (what == NEW_HARM) app_say("NEW HARMONY", ""); else { ui.name_t = now; app_say(what == NEW_FILT ? "NEW FILTER" : what == NEW_LFO2 ? "NEW LFO 2" : ONE_N[what == NEW_FX2 ? NEW_FX : what], ""); }
